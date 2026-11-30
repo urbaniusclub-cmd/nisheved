@@ -569,3 +569,42 @@ body.has-fb-main .toast { bottom: calc(92px + var(--safe-bottom)); }
 html.no-tg .page { padding-top: 64px; }
 html.no-tg .segmented { top: 60px; }
 body.has-fb-main .page { padding-bottom: calc(96px + var(--safe-bottom)); }
+
+/* ========== 7. Иконки вместо эмодзи (js/icons.js) ==========
+ * .ico — SVG-значок, цвет задаётся переменной --c.
+ * В тексте — цветной значок размером с букву.
+ * В «иконочных» контейнерах — цветной скруглённый квадрат с белым значком, как в настройках Telegram.
+ */
+.ico { display: inline-flex; align-items: center; justify-content: center; width: 1.2em; height: 1.2em; vertical-align: -0.22em; color: var(--c); flex-shrink: 0; }
+.ico svg { width: 100%; height: 100%; display: block; }
+
+/* На цветном фоне и в выделенных элементах — цвет текста */
+.hero .ico, .hero-btn .ico, .chip.selected .ico, .seg.on .ico, .btn-primary .ico, .promo .ico, .toast .ico { color: inherit; }
+
+/* Контейнеры-плашки: значок заполняет плашку */
+.row-emoji, .tile-emoji, .goal-emoji, .rep-emoji, .insight-ic, .stage-emoji, .get > span, .empty-art, .ref-art, .promo-gift, .plan-bonus .plan-days { font-size: 0; }
+.row-emoji .ico, .tile-emoji .ico, .goal-emoji .ico, .rep-emoji .ico, .insight-ic .ico, .stage-emoji .ico,
+.get > span .ico, .empty-art .ico, .ref-art .ico, .promo-gift .ico, .plan-bonus .plan-days .ico {
+  width: 100%; height: 100%; border-radius: inherit; background: var(--c); color: #fff; vertical-align: 0;
+  box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .06);
+}
+.row-emoji .ico svg, .tile-emoji .ico svg, .goal-emoji .ico svg, .rep-emoji .ico svg, .insight-ic .ico svg, .stage-emoji .ico svg,
+.get > span .ico svg, .empty-art .ico svg, .ref-art .ico svg, .promo-gift .ico svg, .plan-bonus .plan-days .ico svg { width: 58%; height: 58%; }
+
+/* Размеры плашек */
+.row-emoji { background: none; border-radius: 9px; overflow: hidden; }
+.tile-emoji { display: flex; width: 44px; height: 44px; border-radius: 12px; }
+.goal-emoji { background: none; border-radius: 13px; overflow: hidden; }
+.rep-emoji { background: none; border-radius: 15px; overflow: hidden; }
+.insight-ic { display: flex; width: 34px; height: 34px; border-radius: 9px; flex-shrink: 0; }
+.stage-emoji { display: flex; width: 100%; height: 100%; border-radius: 50%; }
+.stage-ic { overflow: hidden; }
+.get > span { display: flex; width: 44px; height: 44px; border-radius: 12px; }
+.empty-art { display: flex; width: 60px; height: 60px; border-radius: 16px; }
+.ref-art { display: flex; width: 64px; height: 64px; border-radius: 18px; align-self: center; }
+.promo-gift { display: flex; width: 56px; height: 56px; border-radius: 16px; }
+.promo-gift .ico { background: rgba(255, 255, 255, .22); }
+.plan-bonus .plan-days .ico { background: var(--ok); }
+
+/* Иконка в круге генерации — крупный цветной значок */
+.gen-core .ico { width: 34px; height: 34px; }
