@@ -3,7 +3,6 @@
   "private": true,
   "description": "Нишевед — Telegram Mini App (статика) + API на Vercel Functions (папка api/)",
   "type": "module",
-  "engines": { "node": ">=20" },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
     "@vercel/functions": "^3.12.0"

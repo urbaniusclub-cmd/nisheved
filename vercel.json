@@ -4,11 +4,5 @@
       "source": "/api/(.*)",
       "destination": "/api/index?route=$1"
     }
-  ],
-  "crons": [
-    {
-      "path": "/api/cron",
-      "schedule": "0 6 * * *"
-    }
   ]
 }
