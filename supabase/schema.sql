@@ -92,3 +92,30 @@ alter table news_cache     enable row level security;
 alter table audit_requests enable row level security;
 alter table payments       enable row level security;
 alter table settings       enable row level security;
+
+-- Расходы на Claude (plan.md, B2): каждый ответ модели; kind — news, strategy, news_refresh (ручное обновление, cost 0)
+create table if not exists ai_usage (
+  id            bigserial primary key,
+  created_at    timestamptz not null default now(),
+  kind          text not null,
+  model         text not null default '',
+  user_id       bigint,
+  input_tokens  int not null default 0,
+  output_tokens int not null default 0,
+  cache_read    int not null default 0,
+  cache_write   int not null default 0,
+  searches      int not null default 0,
+  cost_usd      numeric(10,5) not null default 0
+);
+create index if not exists ai_usage_created on ai_usage (created_at);
+create index if not exists ai_usage_user on ai_usage (user_id, kind, created_at);
+alter table ai_usage enable row level security;
+
+-- Потрачено за текущие сутки по Москве, $
+create or replace function ai_spent_today() returns numeric
+language sql stable security definer set search_path = public as $$
+  select coalesce(sum(cost_usd), 0) from ai_usage
+  where created_at >= (date_trunc('day', now() at time zone 'Europe/Moscow') at time zone 'Europe/Moscow');
+$$;
+revoke execute on function ai_spent_today() from public, anon, authenticated;
+grant execute on function ai_spent_today() to service_role;

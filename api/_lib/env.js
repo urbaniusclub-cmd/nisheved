@@ -19,7 +19,9 @@ export const ENV = {
   CRON_SECRET: e.CRON_SECRET || '',
   ADMIN_CHAT_ID: e.ADMIN_CHAT_ID || '',
   ADMIN_USERNAME: (e.ADMIN_USERNAME || 'MaximSB').replace(/^@/, '').toLowerCase(),
-  DEMO_PAYMENTS: e.DEMO_PAYMENTS !== '0'
+  DEMO_PAYMENTS: e.DEMO_PAYMENTS !== '0',
+  // Дневной бюджет на Claude в $ (сутки по Москве); 0 — без лимита
+  AI_DAILY_BUDGET_USD: e.AI_DAILY_BUDGET_USD === undefined || e.AI_DAILY_BUDGET_USD === '' ? 5 : Number(e.AI_DAILY_BUDGET_USD)
 };
 
 export const HAS = {

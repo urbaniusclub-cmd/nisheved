@@ -17,9 +17,21 @@ import { getNicheNews, nicheLabel, ALL_BUSINESS } from './_lib/research.js';
 import { generate, toClient, isStuck } from './_lib/reports.js';
 
 const DAY = 86400000;
-const REPORTS_PER_DAY = 30;
+const REPORTS_PER_DAY = CONFIG.REPORTS_PER_DAY || 10;   // решение автора №4
+const NEWS_REFRESH_PER_DAY = 5;
 const AUDITS_PER_DAY = 5;
 const SAVED_MAX = 100;
+
+// База реально доступна и таблицы созданы (а не только заданы ключи). Кэш на минуту в пределах экземпляра функции
+let dbCheck = { at: 0, ok: false };
+async function dbReady() {
+  if (!HAS.db) return false;
+  if (Date.now() - dbCheck.at < 60000) return dbCheck.ok;
+  let ok = false;
+  try { await db.select('settings', 'select=key&limit=1'); ok = true; } catch (e) { console.error('health db', e.message); }
+  dbCheck = { at: Date.now(), ok };
+  return ok;
+}
 
 /* ---------- Ответы и ошибки ---------- */
 function json(res, status, body) {
@@ -191,7 +203,7 @@ async function handleAuthed(req, res, route, auth) {
     if (params.nicheId === 'custom' ? Validate.text(params.customNiche, 3) : !DATA.niche(params.nicheId)) throw fail(422, 'bad_niche', 'Выберите нишу');
     if (!contactsOk(params)) throw fail(422, 'bad_contacts', 'Проверьте компанию и контакты');
     const today = await db.select('reports', 'user_id=eq.' + uid + '&created_at=gte.' + v(new Date(Date.now() - DAY).toISOString()) + '&select=id');
-    if (today.length >= REPORTS_PER_DAY) throw fail(429, 'too_many', 'Слишком много исследований за сутки — попробуйте завтра');
+    if (today.length >= REPORTS_PER_DAY) throw fail(429, 'too_many', 'Можно запустить до ' + REPORTS_PER_DAY + ' исследований в сутки — попробуйте завтра');
     params.nicheKey = nicheKey(params);
 
     const id = Date.now().toString(36) + crypto.randomBytes(2).toString('hex');
@@ -273,8 +285,15 @@ async function handleAuthed(req, res, route, auth) {
       targets = [[ALL_BUSINESS.key, ALL_BUSINESS.label]];
       if (prof.data.nicheId) targets.unshift([nicheKey(prof.data), nicheLabel(prof.data)]);
     }
+    // Не больше NEWS_REFRESH_PER_DAY ручных обновлений в сутки на пользователя (решение автора №4)
+    const refreshes = await db.select('ai_usage', 'user_id=eq.' + uid + '&kind=eq.news_refresh&created_at=gte.' + v(new Date(Date.now() - DAY).toISOString()) + '&select=id');
+    if (refreshes.length >= NEWS_REFRESH_PER_DAY) throw fail(429, 'too_many', 'Новости можно обновить ' + NEWS_REFRESH_PER_DAY + ' раз в сутки — попробуйте завтра');
+    await db.insert('ai_usage', [{ kind: 'news_refresh', user_id: uid }]);
     // Не чаще раза в час на нишу — иначе берём кэш
-    await Promise.all(targets.map(([key, label]) => getNicheNews(key, label, 3600000)));
+    await Promise.all(targets.map(([key, label]) => getNicheNews(key, label, 3600000))).catch((e) => {
+      if (e.code === 'budget') throw fail(503, 'budget', 'Сегодня сервис перегружен — новости обновятся завтра');
+      throw e;
+    });
     const rows = await db.select('news_cache', 'select=niche_key,items,updated_at&order=updated_at.desc&limit=40');
     return json(res, 200, { items: newsForFeed(rows) });
   }
@@ -385,14 +404,62 @@ async function handleAuthed(req, res, route, auth) {
 }
 
 /* ---------- Публичная страница отчёта (print.html) по секретной ссылке ---------- */
+const PUBLIC_FIELDS = ['nicheId', 'sub', 'customNiche', 'goalId', 'role', 'clients', 'size', 'geo', 'city', 'competitors', 'product',
+  'createdAt', 'readyAt', 'done', 'status', 'content'];
 async function publicReport(res, token) {
   if (!/^[a-f0-9]{24}$/.test(token)) throw fail(404, 'not_found', 'Отчёт не найден');
   const r = await db.one('reports', 'share_token=eq.' + token);
   if (!r || r.status !== 'ready') throw fail(404, 'not_found', 'Отчёт не найден');
-  return json(res, 200, { report: toClient(r) });
+  // Ссылку пересылают — только то, что нужно для отчёта, без компании и контактов (решение автора №9)
+  const full = toClient(r);
+  const report = {};
+  PUBLIC_FIELDS.forEach((k) => { if (full[k] !== undefined) report[k] = full[k]; });
+  return json(res, 200, { report });
 }
 
 /* ---------- Бот: webhook ---------- */
+/* ---------- Команды автора (только @ADMIN_USERNAME) — выдача доступа вручную, пока нет оплаты Stars (plan.md, B6) ----------
+ *   /grant <telegram_id> <дней> — продлить доступ (запись в payments, demo=false), пользователю — сообщение
+ *   /revoke <telegram_id>       — снять доступ
+ *   /user <telegram_id>         — срок доступа и число отчётов
+ */
+const dateMsk = (iso) => new Date(Date.parse(iso) + 3 * 3600000).toISOString().replace(/^(\d+)-(\d+)-(\d+)T(\d+:\d+).*/, '$3.$2.$1 $4') + ' МСК';
+async function adminCommand(chatId, args) {
+  const [cmd, idStr, daysStr] = args;
+  const id = Number(idStr);
+  if (!/^\d{3,15}$/.test(idStr || '')) {
+    return send(chatId, 'Формат:\n/grant &lt;telegram_id&gt; &lt;дней&gt;\n/revoke &lt;telegram_id&gt;\n/user &lt;telegram_id&gt;\n\nTelegram id пользователь присылает вместе с заявкой на покупку.');
+  }
+  let u = await db.one('users', 'id=eq.' + id);
+  if (cmd === '/grant') {
+    const days = Number(daysStr);
+    if (!Number.isInteger(days) || days < 1 || days > 366) return send(chatId, 'Укажите число дней от 1 до 366: /grant ' + id + ' 30');
+    if (!u) {
+      // Пользователь ещё не открывал приложение — создаём запись, доступ будет ждать его
+      await db.insert('users', [{ id }], { ignore: true, onConflict: 'id' });
+    }
+    u = await addDays(id, days);
+    const plan = days === 7 ? 'week' : days === 30 ? 'month' : 'manual';
+    const pl = CONFIG.PLANS.find((p) => p.id === plan);
+    await db.insert('payments', [{ user_id: id, plan, days, stars: pl ? pl.price : 0, demo: false }]);
+    const until = dateMsk(u.access_until);
+    const delivered = await sendToUser(id, '✅ <b>Полный доступ продлён</b> до ' + until + '.\nСпасибо!', appButton('🔎 Открыть Нишовед'));
+    return send(chatId, '✅ Пользователю ' + id + ' доступ до ' + until + (delivered ? '' : '\n(сообщение не доставлено: пользователь не запускал бота)'));
+  }
+  if (!u) return send(chatId, 'Пользователь ' + id + ' не найден');
+  if (cmd === '/revoke') {
+    await db.update('users', 'id=eq.' + id, { access_until: new Date().toISOString() });
+    return send(chatId, '⛔ Доступ пользователя ' + id + ' снят');
+  }
+  const reports = await db.select('reports', 'user_id=eq.' + id + '&select=id');
+  const active = accessMs(u) > Date.now();
+  return send(chatId,
+    '👤 <b>' + h(u.first_name || '') + '</b>' + (u.username ? ' @' + h(u.username) : '') + ' · id ' + id + '\n' +
+    'Доступ: ' + (active ? 'до ' + dateMsk(u.access_until) : 'нет') + '\n' +
+    'Исследований: ' + reports.length + '\nБонус получен: ' + (u.bonus_claimed ? 'да' : 'нет') +
+    '\nБот: ' + (u.blocked ? 'заблокирован' : u.bot_started ? 'запущен' : 'не запущен'));
+}
+
 async function botWebhook(req, res) {
   if (req.headers['x-telegram-bot-api-secret-token'] !== WEBHOOK_SECRET) return json(res, 401, { ok: false });
   const upd = req.body || {};
@@ -418,7 +485,9 @@ async function botWebhook(req, res) {
       const isAdmin = (from.username || '').toLowerCase() === ENV.ADMIN_USERNAME;
       if (isAdmin) await db.insert('settings', [{ key: 'admin_chat_id', value: String(msg.chat.id) }], { upsert: true, onConflict: 'key' });
 
-      if (cmd === '/start') {
+      if (isAdmin && ['/grant', '/revoke', '/user'].includes(cmd)) {
+        await adminCommand(msg.chat.id, msg.text.trim().split(/\s+/));
+      } else if (cmd === '/start') {
         const startapp = /^report_[\w-]+$/.test(payload) ? payload : '';
         await send(msg.chat.id,
           'Привет' + (from.first_name ? ', ' + h(from.first_name) : '') + '! 👋\n\n' +
@@ -496,7 +565,7 @@ export default async function handler(req, res) {
   const route = String((req.query && req.query.route) || '').replace(/^\/+|\/+$/g, '');
   try {
     if (route === 'health') {
-      return json(res, 200, { ok: true, db: HAS.db, auth: HAS.bot, ai: HAS.ai, dadata: HAS.dadata, demoPayments: ENV.DEMO_PAYMENTS });
+      return json(res, 200, { ok: true, db: await dbReady(), auth: HAS.bot, ai: HAS.ai, dadata: HAS.dadata, demoPayments: ENV.DEMO_PAYMENTS });
     }
     if (!HAS.db || !HAS.bot) return json(res, 503, { error: 'server_not_configured', message: 'Сервер ещё не настроен' });
     if (route === 'bot' && req.method === 'POST') return await botWebhook(req, res);

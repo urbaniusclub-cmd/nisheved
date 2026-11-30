@@ -114,6 +114,7 @@ window.Store = (function () {
         me = await API.get('/me');
       }
       applyMe(me);
+      API.markSeen();      // дальше при сбое связи — «Нет соединения», а не старые локальные данные (api.js)
       loadNews();          // новости агентов — в фоне, лента обновится сама
       startPolling();
     } else {

@@ -17,7 +17,7 @@ Router.register('confirm', {
         '<span class="row-icon">' + UI.icon('edit', 20) + '</span>' +
       '</button>';
 
-    // Полный доступ: активен — исследование без ограничений; нет — нужно получить доступ
+    // Полный доступ: активен — исследования (до CONFIG.REPORTS_PER_DAY в день); нет — нужно получить доступ
     const price = access
       ? '<div class="price"><span>Полный доступ</span><b>✅ ' + Screens.accessUntilText() + '</b></div>'
       : '<div class="price price-warn">' + (Store.state.bonusClaimed ? 'Нужен полный доступ' : '🎁 Подпишитесь на бота — 1 день полного доступа бесплатно') + '</div>';

@@ -41,12 +41,18 @@ export async function generate(id) {
   });
   const setStage = (stage) => db.update('reports', 'id=eq.' + v(id), { stage }).catch(() => {});
   try {
-    const content = HAS.ai ? await buildContent(rep.params, setStage) : null;
+    // Нет ключа Claude или исчерпан дневной бюджет — демо-отчёт (content: null, приложение покажет плашку «Демо»)
+    let content = null, limited = false;
+    if (HAS.ai) {
+      try { content = await buildContent(rep.params, setStage); }
+      catch (e) { if (e.code !== 'budget') throw e; limited = true; }
+    }
     await db.update('reports', 'id=eq.' + v(id), { status: 'ready', stage: 8, content, ready_at: new Date().toISOString() });
     // «Отчёт готов» — сообщением бота (если пользователь разрешил писать)
     const u = await db.one('users', 'id=eq.' + rep.user_id + '&select=bot_started,blocked');
     if (u && u.bot_started && !u.blocked) {
-      await sendToUser(rep.user_id, '✅ <b>Исследование готово</b>\n' + h(nicheTitle(rep.params)),
+      await sendToUser(rep.user_id, '✅ <b>Исследование готово</b>\n' + h(nicheTitle(rep.params)) +
+        (limited ? '\n\nСегодня сервис перегружен, поэтому это демо-версия. Завтра нажмите «Обновить» в отчёте — соберём полный.' : ''),
         appButton('📊 Открыть отчёт', 'report_' + id));
     }
   } catch (e) {

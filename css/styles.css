@@ -446,7 +446,8 @@ h1, h2, p { margin: 0; }
 .plan-bonus .plan-days { background: var(--ok); font-size: 26px; }
 .plan-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .plan-title { font-weight: 700; font-size: 16px; }
-.plan-price { font-weight: 700; white-space: nowrap; }
+.plan-price { font-weight: 700; white-space: nowrap; text-align: right; }
+.plan-soon { display: block; font-size: 12px; font-weight: 500; color: var(--hint); }
 .plan-bonus { border: 2px dashed rgba(49, 181, 69, .5); }
 .plan-used { opacity: .7; }
 .audit { padding: 16px; display: flex; flex-direction: column; gap: 8px; border: 2px solid rgba(139, 92, 246, .25); }

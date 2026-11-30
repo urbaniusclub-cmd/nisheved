@@ -10,6 +10,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { ENV, HAS } from './env.js';
 import { db, v } from './db.js';
 import { DATA, nicheTitle } from './shared.js';
+import { record, overBudget, BudgetError } from './usage.js';
 
 const TAGS = DATA.TAGS;   // Закон, Рынок, Спрос, Конкуренты, Технологии
 const DAY = 86400000;
@@ -19,17 +20,20 @@ function client(timeoutMs, retries) {
   return new Anthropic({ apiKey: ENV.ANTHROPIC_API_KEY, timeout: timeoutMs, maxRetries: retries });
 }
 
-// Запрос с запасной моделью при отказе и продолжением «паузы» веб-поиска (pause_turn)
-async function ask(params, timeoutMs, retries) {
+// Запрос с запасной моделью при отказе и продолжением «паузы» веб-поиска (pause_turn).
+// kind — для учёта расходов (ai_usage): news, strategy. Перед каждым вызовом — проверка дневного бюджета
+async function ask(params, timeoutMs, retries, kind) {
   const c = client(timeoutMs, retries);
   let messages = params.messages;
   for (let i = 0; i < 4; i++) {
+    if (await overBudget()) throw new BudgetError();
     const res = await c.beta.messages.create(Object.assign({}, params, {
       model: ENV.ANTHROPIC_MODEL,
       messages,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default'
     }));
+    await record(kind || 'other', res);
     if (res.stop_reason === 'pause_turn') { messages = messages.concat([{ role: 'assistant', content: res.content }]); continue; }
     if (res.stop_reason === 'refusal') throw new Error('Модель отказалась отвечать');
     return res;
@@ -81,7 +85,7 @@ async function runNewsAgent(label) {
     output_config: { effort: 'medium' },
     tools: [{ type: 'web_search_20260209', name: 'web_search', max_uses: 6, user_location: { type: 'approximate', country: 'RU' } }],
     messages: [{ role: 'user', content: newsPrompt(label) }]
-  }, 150000, 0);
+  }, 150000, 0, 'news');
   return parseJson(textOf(res));
 }
 
@@ -213,7 +217,7 @@ async function runStrategist(p, goal, news) {
     system: STRATEGY_SYSTEM,
     output_config: { effort: 'medium', format: { type: 'json_schema', schema: STRATEGY_SCHEMA } },
     messages: [{ role: 'user', content: strategyPrompt(p, goal, news) }]
-  }, 120000, 1);
+  }, 120000, 1, 'strategy');
   return parseJson(textOf(res));
 }
 

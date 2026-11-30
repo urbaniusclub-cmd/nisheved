@@ -40,19 +40,39 @@ window.API = (function () {
     }
   }
 
+  /*
+   * Сервера нет (зеркало GitHub Pages: 404) или он не настроен — локальный режим.
+   * Но если приложение уже работало с сервером (флаг server_seen в хранилище Telegram), то при сбое связи
+   * или недоступной базе НЕ уходим в локальный режим со старыми данными, а бросаем ошибку → экран «Нет соединения».
+   * Перед ошибкой — до 3 попыток.
+   */
   async function init() {
     if (!TG.inTelegram || !CONFIG.API_URL) return false;
-    try {
-      info = await call('GET', '/health', undefined, { timeout: 6000 });
-      on = !!(info.db && info.auth);
-    } catch (e) {
-      on = false;   // сервера нет (например, зеркало GitHub Pages) — локальный режим
+    const seen = (await TG.storage.getMany(['server_seen'])).server_seen === '1';
+    let lastErr = null;
+    for (let i = 0; i < 3; i++) {
+      try {
+        info = await call('GET', '/health', undefined, { timeout: i ? 8000 : 6000 });
+        on = !!(info.db && info.auth);
+        if (on || !seen) return on;
+        lastErr = new Error('База недоступна');   // сервер ответил, но база не готова — пробуем ещё
+      } catch (e) {
+        if (e.status === 404 && !seen) { on = false; return false; }   // сервера здесь нет
+        lastErr = e;
+        if (!seen && i === 2) { on = false; return false; }
+      }
+      await new Promise((r) => setTimeout(r, 1000 * (i + 1)));
     }
-    return on;
+    on = false;
+    if (seen) throw lastErr;
+    return false;
   }
+  // Запомнить, что приложение работает с сервером (вызывает Store.load после удачной загрузки)
+  const markSeen = () => TG.storage.set('server_seen', '1');
 
   return {
     init,
+    markSeen,
     get on() { return on; },
     get info() { return info; },
     get: (p, o) => call('GET', p, undefined, o),
