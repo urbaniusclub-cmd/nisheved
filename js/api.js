@@ -48,7 +48,8 @@ window.API = (function () {
    */
   async function init() {
     if (!TG.inTelegram || !CONFIG.API_URL) return false;
-    const seen = (await TG.storage.getMany(['server_seen'])).server_seen === '1';
+    // Флаг из хранилища Telegram; если CloudStorage не ответил за 3 с — считаем, что флага нет
+    const seen = (await Promise.race([TG.storage.getMany(['server_seen']), new Promise((r) => setTimeout(() => r({}), 3000))])).server_seen === '1';
     let lastErr = null;
     for (let i = 0; i < 3; i++) {
       try {

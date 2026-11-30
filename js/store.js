@@ -99,12 +99,16 @@ window.Store = (function () {
     me.saved.forEach((n) => { state.savedKeys.push(n.key); state.saved[n.key] = n; });
   }
 
+  const step = (s) => { if (window.__boot) window.__boot.step = s; };
   async function load() {
+    step('api.health');
     if (await API.init()) {
       state.server = true;
+      step('api.me');
       let me = await API.get('/me');
       // Первый запуск с сервером: переносим то, что было в хранилище Telegram
       if (!me.user.migrated) {
+        step('migrate');
         const local = await loadLocal();
         await API.post('/migrate', {
           profile: local.profile, onboarded: local.onboarded, bonusClaimed: local.bonusClaimed,
@@ -113,11 +117,13 @@ window.Store = (function () {
         });
         me = await API.get('/me');
       }
+      step('apply');
       applyMe(me);
       API.markSeen();      // дальше при сбое связи — «Нет соединения», а не старые локальные данные (api.js)
       loadNews();          // новости агентов — в фоне, лента обновится сама
       startPolling();
     } else {
+      step('local');
       Object.assign(state, await loadLocal());
     }
     state.loaded = true;

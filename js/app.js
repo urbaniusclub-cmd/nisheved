@@ -21,10 +21,14 @@
     setTimeout(() => s.remove(), 350);
   }
 
-  function showLoadError() {
+  const step = (s) => { if (window.__boot) window.__boot.step = s; };
+
+  function showLoadError(e) {
+    if (window.__boot) window.__boot.started = true;   // экран ошибки показан — страховка из index.html не нужна
     document.getElementById('app').innerHTML =
       '<section class="screen"><div class="page"><div class="empty card" style="margin-top:30vh">' +
       '<div class="empty-art">📡</div><div class="empty-title">Нет соединения</div>' +
+      (e && e.message ? '<div class="hint" style="margin-bottom:12px">' + UI.esc(e.message) + '</div>' : '') +
       '<button class="btn btn-primary tap" type="button" onclick="location.reload()">Повторить</button></div></div></section>';
     hideSplash();
   }
@@ -46,6 +50,7 @@
   }
 
   async function start() {
+    step('tg.init');
     TG.init();
     applyTheme();
     TG.onThemeChange(applyTheme);
@@ -55,12 +60,14 @@
     document.addEventListener('touchstart', function () {}, { passive: true });
 
     try {
+      step('store.load');
       await Store.load();
     } catch (e) {
       console.error(e);
-      showLoadError();
+      showLoadError(e);
       return;
     }
+    step('render');
 
     const sp = TG.startParam();
     // Первый запуск — экран приветствия; дальше сразу Главная
@@ -89,7 +96,12 @@
 
     watchPending();
     setTimeout(hideSplash, 400);   // короткая заставка, чтобы не мигало
+    step('started');
+    if (window.__boot) window.__boot.started = true;
+    const bf = document.getElementById('boot-fail');   // сторож сработал раньше, но приложение всё же запустилось
+    if (bf) bf.remove();
   }
 
-  start();
+  // Любая ошибка запуска — экран с текстом ошибки и отчётом автору (index.html, __bootFail), а не белый экран
+  start().catch((e) => { console.error(e); if (window.__bootFail) window.__bootFail(e); });
 })();

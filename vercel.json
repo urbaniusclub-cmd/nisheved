@@ -5,6 +5,7 @@
       "destination": "/api/index?route=$1"
     }
   ],
+  "regions": ["dub1"],
   "functions": {
     "api/index.js": {
       "maxDuration": 300

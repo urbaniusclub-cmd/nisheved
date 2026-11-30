@@ -560,6 +560,31 @@ async function cron(req, res) {
   return json(res, 200, { ok: true, sent });
 }
 
+/* ---------- Отчёт о сбое запуска приложения (index.html → __bootFail) ----------
+ * Без initData тоже принимаем (сбой мог случиться до загрузки SDK Telegram). Хранится в settings, ключ client_log:<время>:<id>;
+ * в базе держим не больше 50 последних, автору — сообщение бота (если он уже нажал /start).
+ */
+async function clientLog(req, res, auth) {
+  const b = req.body || {};
+  const uid = auth ? auth.user.id : 0;
+  const value = JSON.stringify({
+    uid, why: String(b.why || '').slice(0, 300), step: String(b.step || '').slice(0, 40), ms: Number(b.ms) || 0,
+    errors: (Array.isArray(b.errors) ? b.errors : []).slice(0, 10).map((x) => String(x).slice(0, 600)),
+    ua: String(b.ua || '').slice(0, 300), tgVersion: String(b.tgVersion || ''), platform: String(b.platform || ''),
+    sdk: !!b.sdk, hasInitData: !!b.hasInitData, at: new Date().toISOString()
+  });
+  await db.insert('settings', [{ key: 'client_log:' + new Date().toISOString() + ':' + uid, value }], { upsert: true, onConflict: 'key' });
+  const old = await db.select('settings', 'key=like.client_log:*&select=key&order=key.desc&offset=50&limit=100');
+  if (old.length) await db.remove('settings', 'key=in.(' + old.map((r) => '"' + r.key + '"').join(',') + ')');
+  const chat = await adminChatId().catch(() => null);
+  if (chat) {
+    const r = JSON.parse(value);
+    await send(chat, '🐞 <b>Сбой запуска приложения</b>\nПользователь: ' + (uid || 'неизвестен') + '\nЭтап: ' + h(r.step) + ' · ' + Math.round(r.ms / 1000) + ' с\n' +
+      h(r.why) + '\n' + h(r.errors.join('\n').slice(0, 1500)) + '\n' + h(r.platform + ' ' + r.tgVersion)).catch(() => {});
+  }
+  return json(res, 200, { ok: true });
+}
+
 /* ---------- Вход ---------- */
 export default async function handler(req, res) {
   const route = String((req.query && req.query.route) || '').replace(/^\/+|\/+$/g, '');
@@ -574,6 +599,7 @@ export default async function handler(req, res) {
 
     const authHeader = String(req.headers.authorization || '');
     const auth = verifyInitData(authHeader.startsWith('tma ') ? authHeader.slice(4) : '');
+    if (route === 'client-log' && req.method === 'POST') return await clientLog(req, res, auth);
     if (!auth) return json(res, 401, { error: 'unauthorized', message: 'Откройте приложение из Telegram' });
     return await handleAuthed(req, res, route, auth);
   } catch (e) {

@@ -15,6 +15,56 @@
   <title>Нишевед</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%232AABEE'/%3E%3Ccircle cx='28' cy='28' r='13' fill='none' stroke='white' stroke-width='6'/%3E%3Cpath d='M38 38l11 11' stroke='white' stroke-width='7' stroke-linecap='round'/%3E%3C/svg%3E">
 
+  <!-- Страховка запуска (первым делом, до SDK): ловит ошибки и «вечную» загрузку.
+       Если за 25 с приложение не стартовало или упало — вместо белого экрана сообщение, текст ошибки и «Перезагрузить»;
+       отчёт уходит на сервер (POST /api/client-log), автор смотрит его в Supabase → settings (ключи client_log:…).
+       window.__boot.step — где сейчас запуск (ставят app.js и store.js). -->
+  <script>
+    window.__boot = { errors: [], step: 'html', started: false, t0: Date.now() };
+    (function () {
+      var B = window.__boot;
+      function add(m) { if (B.errors.length < 10) B.errors.push(String(m).slice(0, 600)); }
+      addEventListener('error', function (e) {
+        var t = e.target;
+        if (t && t !== window && (t.src || t.href)) add('Не загрузился файл: ' + (t.src || t.href));
+        else add((e.message || 'Ошибка') + ' @ ' + (e.filename || '') + ':' + (e.lineno || '') + (e.error && e.error.stack ? '\n' + e.error.stack : ''));
+      }, true);
+      addEventListener('unhandledrejection', function (e) { var r = e.reason; add('Promise: ' + (r && (r.stack || r.message) || r)); });
+      // Показать экран ошибки и отправить отчёт (один раз)
+      window.__bootFail = function (why) {
+        if (B.failed || B.started) return;   // показываем один раз
+        B.failed = true;
+        if (why) add(why && (why.stack || why.message) || why);
+        var WA = window.Telegram && Telegram.WebApp;
+        var report = { why: String(why && (why.message || why) || ''), step: B.step, ms: Date.now() - B.t0, errors: B.errors,
+          ua: navigator.userAgent, href: location.href.slice(0, 200), sdk: !!WA, tgVersion: WA && WA.version, platform: WA && WA.platform, hasInitData: !!(WA && WA.initData) };
+        try {
+          var x = new XMLHttpRequest();
+          x.open('POST', '/api/client-log');
+          x.setRequestHeader('Content-Type', 'application/json');
+          if (WA && WA.initData) x.setRequestHeader('Authorization', 'tma ' + WA.initData);
+          x.send(JSON.stringify(report));
+        } catch (e) { /* без отчёта */ }
+        function show() {
+          var s = document.getElementById('splash'); if (s) s.remove();
+          var box = document.createElement('div');
+          box.id = 'boot-fail';
+          box.setAttribute('style', 'position:fixed;inset:0;z-index:9999;background:#F1F2F6;color:#1c1c1e;font:15px/1.4 -apple-system,Roboto,sans-serif;padding:24px 16px;overflow:auto');
+          box.innerHTML = '<div style="font-size:40px;text-align:center;margin-top:12vh">⚠️</div>' +
+            '<div style="font-size:20px;font-weight:700;text-align:center;margin:8px 0">Не удалось запустить приложение</div>' +
+            '<div style="text-align:center;color:#8A8F98">Отчёт об ошибке отправлен автору. Попробуйте перезагрузить.</div>' +
+            '<button id="boot-reload" style="display:block;width:100%;height:48px;margin:20px 0;border:0;border-radius:12px;background:#2AABEE;color:#fff;font-size:16px;font-weight:600">Перезагрузить</button>' +
+            '<pre style="white-space:pre-wrap;font-size:12px;color:#8A8F98"></pre>';
+          box.querySelector('pre').textContent = 'Этап: ' + B.step + '\n' + B.errors.join('\n\n');
+          document.body.appendChild(box);
+          document.getElementById('boot-reload').onclick = function () { location.reload(); };
+        }
+        if (document.body) show(); else addEventListener('DOMContentLoaded', show);
+      };
+      setTimeout(function () { if (!B.started) window.__bootFail('Запуск дольше 25 секунд'); }, 25000);
+    })();
+  </script>
+
   <!-- Telegram Web App SDK: данные пользователя, тема, MainButton, BackButton, CloudStorage -->
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
 
