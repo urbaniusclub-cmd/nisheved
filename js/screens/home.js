@@ -96,7 +96,9 @@
       const timer = pending.length
         ? setInterval(() => { if (pending.some((r) => Store.isReady(r))) Router.refresh(); }, 1000)
         : null;
-      return () => { clearInterval(timer); offFab(); };
+      // Пришли новости AI-агентов (с сервером) — обновляем ленту
+      const offNews = Store.onNews(() => { const cur = Router.current(); if (cur && cur.name === 'home') Router.refresh(); });
+      return () => { clearInterval(timer); offFab(); offNews(); };
     }
   });
 })();

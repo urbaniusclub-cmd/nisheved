@@ -95,7 +95,7 @@
       async function del(id) {
         const r = Store.getReport(id);
         if (!r || !(await TG.confirm('Удалить исследование «' + Report.nicheTitle(r) + '»?'))) { closeAll(); return; }
-        await Store.deleteReport(id);
+        try { await Store.deleteReport(id); } catch (e) { UI.toast(e.message); closeAll(); return; }
         TG.haptic.success();
         UI.toast('Исследование удалено');
         Router.refresh();

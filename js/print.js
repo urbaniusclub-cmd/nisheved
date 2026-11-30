@@ -1,6 +1,7 @@
 /*
  * print.js — собирает полный отчёт на странице print.html.
- * 1) Читает параметры отчёта из адреса (#base64url JSON)
+ * 1) Отчёт с сервера: #t=<токен> → GET /api/public/report/<токен> (параметры + содержимое от AI-агентов).
+ *    Демо: параметры отчёта из адреса (#base64url JSON).
  * 2) Report.build(rec) — тот же отчёт, что в приложении
  * 3) Рисует все разделы подряд: выводы, рынок, SWOT, новости, план, метрики, риски
  * Кнопка «Сохранить в PDF» вызывает печать браузера (там выбрать «Сохранить как PDF»).
@@ -18,11 +19,22 @@
     } catch (e) { return null; }
   }
 
-  const rec = decode();
-  if (!rec || !rec.goalId) {
+  const notFound = () => {
     doc.innerHTML = '<h1>Отчёт не найден</h1><p class="muted">Откройте отчёт в приложении и нажмите «Скачать полный отчёт».</p>';
-    return;
+  };
+  const token = (/^#t=([a-f0-9]{24})$/.exec(location.hash) || [])[1];
+  if (token) {
+    doc.innerHTML = '<p class="muted">Загружаю отчёт…</p>';
+    fetch(CONFIG.API_URL + '/public/report/' + token)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { if (j && j.report) render(j.report); else notFound(); })
+      .catch(notFound);
+  } else {
+    const rec = decode();
+    if (rec && rec.goalId) render(rec); else notFound();
   }
+
+  function render(rec) {
   rec.done = rec.done || [];
   rec.createdAt = rec.createdAt || Date.now();
   const r = Report.build(rec);
@@ -42,7 +54,7 @@
       '<div class="muted">' + r.goal.emoji + ' Цель: ' + esc(r.goal.title) + ' · ' + dateRu(rec.createdAt) + '</div>' +
       (profileLine ? '<div class="muted">' + profileLine + '</div>' : '') +
       (r.basedOn ? '<div class="muted">' + esc(r.basedOn) + '</div>' : '') +
-      '<div class="demo">Демо-версия: новости и показатели — примеры для показа формата отчёта.</div>' +
+      (r.real ? '' : '<div class="demo">Демо-версия: новости и показатели — примеры для показа формата отчёта.</div>') +
     '</header>' +
 
     '<section><h2>1. Главные выводы</h2><ol>' + r.insights.map((i) => '<li>' + i.icon + ' <b>' + esc(i.b) + '</b> ' + esc(i.t) + '</li>').join('') + '</ol></section>' +
@@ -59,6 +71,7 @@
     '<section><h2>4. Новости ниши (' + r.news.length + ')</h2>' + r.news.map((n) =>
       '<article class="news"><div class="muted">' + esc(n.tag) + ' · ' + dateRu(n.date) + ' · ' + esc(n.source) + '</div>' +
       '<h3>' + esc(n.title) + '</h3><p>' + esc(n.summary) + '</p>' +
+      (n.url ? '<p class="muted">Источник: <a href="' + esc(n.url) + '">' + esc(n.url) + '</a></p>' : '') +
       '<p><b>💡 Что это значит для вас:</b> ' + esc(n.forYou) + '</p>' +
       '<p><b>👉 Что сделать:</b></p>' + ul(n.todo) + '</article>'
     ).join('') + '</section>' +
@@ -74,6 +87,8 @@
 
     '<footer class="muted">Подготовлено в ' + esc(CONFIG.APP_NAME) + ' · t.me/' + esc(CONFIG.BOT_USERNAME) +
       ' · Глубокий аудит: t.me/' + esc(CONFIG.SUPPORT_USERNAME) + '</footer>';
+
+  }
 
   document.getElementById('pdf').addEventListener('click', () => window.print());
 })();

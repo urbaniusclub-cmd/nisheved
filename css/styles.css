@@ -682,3 +682,17 @@ body.has-fb-main.has-tabbar .fab, body.has-fb-main.has-tabbar .toast { bottom: c
 .faq-item.open .faq-chev { transform: rotate(90deg); }
 .faq-a { max-height: 0; overflow: hidden; padding: 0 16px; color: var(--hint); font-size: 15px; line-height: 1.45; transition: max-height var(--dur) var(--ease), padding var(--dur); }
 .faq-item.open .faq-a { max-height: 320px; padding: 0 16px 14px; }
+
+/* ============================================================
+ * 9. Сервер: переключатель, обновление новостей, ошибка генерации
+ * ============================================================ */
+.switch { flex: none; width: 51px; height: 31px; border-radius: 16px; background: var(--hint); opacity: .5; position: relative; transition: background .2s, opacity .2s; }
+.switch i { position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: var(--on-accent); box-shadow: var(--shadow); transition: transform .2s; }
+.switch.on { background: var(--ok); opacity: 1; }
+.switch.on i { transform: translateX(20px); }
+.title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.title-row .title { margin: 0; }
+.refresh-btn { flex: none; min-height: 44px; }
+.refresh-btn.busy { pointer-events: none; opacity: .6; }
+.gen-error { margin: 12px 0; }
+.digest-card { display: flex; align-items: center; gap: 12px; }

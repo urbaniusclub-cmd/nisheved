@@ -1,7 +1,7 @@
 /*
  * screens/company.js — шаг 4 «Компания и контакты».
  * Обязательные поля (помечены *), проверка — js/validate.js:
- *   ИНН *       — 10 или 12 цифр, контрольные числа, код региона; при CONFIG.DADATA_TOKEN
+ *   ИНН *       — 10 или 12 цифр, контрольные числа, код региона; при ключе DaData (сервер или CONFIG.DADATA_TOKEN)
  *                 карточка компании (название, ОГРН, адрес) заполняется автоматически через DaData
  *   Компания *  — с формой собственности, согласованной с ИНН (ООО/АО… для 10 цифр, ИП для 12)
  *   ФИО *       — фамилия и имя (отчество) русскими буквами; по имени обращаемся в приложении
@@ -12,15 +12,29 @@
  */
 (function () {
 
-  // Запрос карточки компании в DaData по ИНН. Возвращает null, если ключа нет или не нашли.
+  // Проверка ИНН по реестру доступна: с сервером — ключ DaData в Vercel, без сервера — CONFIG.DADATA_TOKEN
+  const canLookup = () => (Store.state.server && API.info.dadata) || !!CONFIG.DADATA_TOKEN;
+
+  // Карточка компании по ИНН. null — не найдена в реестре, undefined — проверить не удалось (нет ключа, нет связи)
   async function lookupInn(inn) {
-    if (!CONFIG.DADATA_TOKEN) return null;
+    if (Store.state.server && API.info.dadata) {
+      try {
+        const r = await API.get('/company?inn=' + encodeURIComponent(inn));
+        if (r.found === null) return undefined;
+        if (!r.found) return null;
+        return { company: r.name || '', ogrn: r.ogrn || '', address: r.address || '', active: r.active };
+      } catch (e) {
+        return undefined;
+      }
+    }
+    if (!CONFIG.DADATA_TOKEN) return undefined;
     try {
       const res = await fetch('https://suggestions.dadata.ru/suggestions/api/4_1/rs/findById/party', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'Authorization': 'Token ' + CONFIG.DADATA_TOKEN },
         body: JSON.stringify({ query: inn })
       });
+      if (!res.ok) return undefined;
       const json = await res.json();
       const s = json.suggestions && json.suggestions[0];
       if (!s) return null;
@@ -30,7 +44,7 @@
         active: !d.state || d.state.status === 'ACTIVE'
       };
     } catch (e) {
-      return null;
+      return undefined;
     }
   }
 
@@ -135,10 +149,11 @@
       // Автокарточка по ИНН (если подключён DaData)
       let lookupSeq = 0;
       async function lookup() {
-        if (!CONFIG.DADATA_TOKEN || Validate.inn(c.inn)) return;
+        if (!canLookup() || Validate.inn(c.inn)) return;
         const v = c.inn, seq = ++lookupSeq;
         const info = await lookupInn(v);
         if (seq !== lookupSeq || c.inn !== v) return;   // пользователь уже ввёл другое
+        if (info === undefined) return;                    // проверить не удалось — остаётся проверка контрольной суммы
         if (!info) { innLookupError = 'Компания с таким ИНН не найдена в реестре'; showErrors(true); return; }
         if (!info.active) { innLookupError = 'Компания с этим ИНН не действует (ликвидирована или закрыта)'; showErrors(true); return; }
         innLookupError = '';

@@ -6,7 +6,8 @@
 /* ---------- Реферальная ссылка ----------
  * Ссылка с id пользователя: t.me/<бот>?start=ref_<id> (или t.me/<бот>/<app>?startapp=ref_<id>,
  * если задан CONFIG.APP_SHORT_NAME). Пригласившего запоминает app.js → Store.setReferrer.
- * Начисление наград за друзей требует сервера (v2).
+ * С сервером: друг открыл бота или приложение по ссылке и запустил первое исследование → пригласившему +1 день
+ * (начисляет сервер, бот присылает уведомление). Без сервера награды не начисляются.
  */
 function referralLink() {
   const id = TG.user().id || 'demo';
@@ -32,6 +33,7 @@ function openReferral() {
     '<div class="ref-art">🤝</div>' +
     '<h2 class="sheet-title center">Порекомендуйте друзьям</h2>' +
     '<div class="ref-offer">🎁 1 рекомендация = 1 день полного доступа бесплатно</div>' +
+    (Store.state.server ? '<div class="hint center">Приглашено: ' + Store.state.referrals.invited + ' · получено дней: ' + Store.state.referrals.credited + '</div>' : '') +
     '<p class="sheet-text center">Поделитесь личной ссылкой с коллегами и знакомыми предпринимателями</p>' +
     '<div class="ref-link">' + UI.esc(link) + '</div>' +
     '<button class="btn btn-primary btn-block tap" data-ref="send" type="button">' + UI.icon('share', 20) + ' Отправить друзьям</button>' +
@@ -119,16 +121,23 @@ Router.register('profile', {
           '<span class="row-icon">' + UI.icon('chevron', 20) + '</span></button>' +
       '</div>' +
       '<div class="section-title">Мой бизнес</div>' + business +
+      // Еженедельная сводка в бот (только с сервером)
+      (Store.state.server
+        ? '<div class="list card"><button class="row tap" data-act="digest" type="button"><span class="row-emoji">📬</span>' +
+            '<span class="row-main"><span class="row-title">Еженедельная сводка</span><span class="row-sub">Главное по нише — в бот по понедельникам</span></span>' +
+            '<span class="switch' + (Store.state.digest ? ' on' : '') + '" aria-hidden="true"><i></i></span></button></div>'
+        : '') +
       '<div class="list card">' +
         link('support', 'support', 'Поддержка') +
         '<button class="row tap" data-act="refer" type="button"><span class="row-ic">' + UI.icon('share') + '</span>' +
           '<span class="row-main"><span class="row-title">Порекомендовать друзьям</span>' +
-          '<span class="row-sub">1 рекомендация = 1 день полного доступа бесплатно</span></span>' +
+          '<span class="row-sub">1 рекомендация = 1 день полного доступа бесплатно' +
+          (Store.state.server && Store.state.referrals.invited ? ' · приглашено: ' + Store.state.referrals.invited : '') + '</span></span>' +
           '<span class="row-icon">' + UI.icon('chevron', 20) + '</span></button>' +
         link('privacy', 'shield', 'Конфиденциальность') +
         link('reset', 'trash', 'Очистить данные', 'danger') +
       '</div>' +
-      '<div class="hint center">' + CONFIG.APP_NAME + ' · версия 1.0 (демо)</div>' +
+      '<div class="hint center">' + CONFIG.APP_NAME + ' · версия 2.0' + (Store.state.ai ? '' : ' (демо-отчёты)') + '</div>' +
     '</div>';
   },
 
@@ -147,12 +156,15 @@ Router.register('profile', {
         case 'saved': Router.tab('news', { filter: 'saved' }); break;
         case 'support': TG.openTelegramLink(CONFIG.SUPPORT_LINK); break;
         case 'refer': openReferral(); break;
+        case 'digest': Screens.toggleDigest().then(() => Router.refresh()); break;
         case 'privacy':
-          TG.alert('Мы храним только то, что вы указали в анкете, и ваши отчёты — в защищённом хранилище Telegram. Данные не передаются третьим лицам.');
+          TG.alert(Store.state.server
+            ? 'Мы храним только то, что вы указали в анкете, ваши отчёты и сохранённые новости — на защищённом сервере приложения. Доступ к ним есть только у вас и у автора сервиса. Данные не передаются третьим лицам; для подготовки отчёта профиль бизнеса без телефона передаётся AI-модели.'
+            : 'Мы храним только то, что вы указали в анкете, и ваши отчёты — в защищённом хранилище Telegram. Данные не передаются третьим лицам.');
           break;
         case 'reset':
-          if (await TG.confirm('Удалить профиль, отчёты и баланс? Это нельзя отменить.')) {
-            await Store.resetAll();
+          if (await TG.confirm('Удалить профиль, отчёты и сохранённые новости? Это нельзя отменить.')) {
+            try { await Store.resetAll(); } catch (e) { UI.toast(e.message); break; }
             UI.toast('Данные очищены');
             Router.go('welcome', {}, { base: [] });   // как при первом запуске
           }

@@ -31,10 +31,14 @@ window.TG = (function () {
     const u = inTelegram && WA.initDataUnsafe && WA.initDataUnsafe.user;
     return u || { id: 0, first_name: 'Гость' };
   }
+  // Параметр запуска: из ссылки t.me/<бот>/<app>?startapp=… или из адреса (?startapp=… — кнопка бота «Открыть отчёт»)
   function startParam() {
-    if (inTelegram) return WA.initDataUnsafe.start_param || '';
-    return new URLSearchParams(location.search).get('startapp') || '';
+    const fromUrl = new URLSearchParams(location.search).get('startapp') || '';
+    if (inTelegram) return WA.initDataUnsafe.start_param || fromUrl;
+    return fromUrl;
   }
+  // Подписанные данные запуска — для авторизации на сервере (js/api.js)
+  function initData() { return inTelegram ? WA.initData : ''; }
 
   /* ---------- Тема ---------- */
   function colorScheme() {
@@ -242,7 +246,7 @@ window.TG = (function () {
   };
 
   return {
-    inTelegram, raw: WA, init, user, startParam, colorScheme, onThemeChange, setColors,
+    inTelegram, raw: WA, init, user, startParam, initData, colorScheme, onThemeChange, setColors,
     haptic, mainButton, backButton, settingsButton, alert, confirm, openLink, openTelegramLink, storage,
     canRequestContact, requestContact, requestWriteAccess
   };

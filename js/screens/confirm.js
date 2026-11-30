@@ -55,9 +55,7 @@ Router.register('confirm', {
           onClick: async () => {
             if (creating) return;
             creating = true;
-            const rec = await Store.createReport(Store.state.draft);
-            // Под экраном генерации в истории оставляем только главную
-            Router.go('generating', { id: rec.id }, { base: [{ name: 'home' }] });
+            if (!(await Screens.startResearch(Store.state.draft))) creating = false;
           }
         }
       : { text: Store.state.bonusClaimed ? 'Получить доступ' : 'Получить 1 день бесплатно', onClick: () => Router.go('payment', { returnTo: 'confirm' }) });

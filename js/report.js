@@ -97,7 +97,7 @@ window.Report = (function () {
       t: risks
     };
 
-    return {
+    const out = {
       nicheTitle: nicheTitle(rec),
       market,
       swot,
@@ -110,8 +110,26 @@ window.Report = (function () {
       competitors: (rec.competitors || []).slice(0, 3),
       news,
       plan,
-      stepsTotal: plan.week.length + plan.month.length + plan.quarter.length
+      real: false   // true — отчёт собран AI-агентами на сервере (не демо)
     };
+    if (rec.content) applyContent(out, rec.content);
+    out.stepsTotal = out.plan.week.length + out.plan.month.length + out.plan.quarter.length;
+    return out;
+  }
+
+  // Отчёт от сервера (AI-агенты): заменяет демо-разделы. Пустой или битый раздел — остаётся демо.
+  function applyContent(out, c) {
+    const has = (a) => Array.isArray(a) && a.length > 0;
+    if (has(c.insights)) out.insights = c.insights;
+    if (has(c.risks)) out.risks = c.risks;
+    if (c.market && has(c.market.m)) out.market = { m: c.market.m, trends: c.market.trends || [], opps: c.market.opps || [] };
+    if (c.swot && has(c.swot.s)) out.swot = c.swot;
+    if (has(c.kpis)) out.kpis = c.kpis;
+    if (c.plan && has(c.plan.week)) out.plan = { week: c.plan.week, month: c.plan.month || [], quarter: c.plan.quarter || [] };
+    // Новости — только настоящие (даже если агент нашёл мало), с датами из ответа сервера
+    out.news = (c.news || []).map((n) => Object.assign({}, n, { date: new Date(n.date), todo: n.todo || [] }));
+    out.basedOn = '';
+    out.real = true;
   }
 
   // Текст для кнопки «Поделиться»
@@ -121,9 +139,20 @@ window.Report = (function () {
     return r.emoji + ' ' + r.nicheTitle + ' — исследование ' + CONFIG.APP_NAME + '\n\n' + lines.join('\n');
   }
 
-  // Лента «Последние новости» для Главной: новости всех ниш + общие, свежие сверху.
-  // nicheId — фильтр по нише ('' — все). v2: заменить на запрос к серверу.
+  // Лента «Последние новости» для Главной и вкладки «Новости»: свежие сверху.
+  // nicheId — фильтр по нише ('' — все, 'all-business' — общие).
+  // С сервером — новости AI-агентов (Store.state.serverNews); ниши, по которым их ещё нет, — демо-примеры.
   function latestNews(nicheId) {
+    const real = (Store.state.serverNews || [])
+      .filter((x) => !nicheId || x.nicheId === nicheId)
+      .map((x) => Object.assign({}, x, { date: new Date(x.date), todo: x.todo || [] }));
+    if (real.length && nicheId) return real;
+    const covered = new Set(real.map((x) => x.nicheId));
+    return real.concat(demoNews(nicheId).filter((x) => !covered.has(x.nicheId || 'all-business')));
+  }
+
+  // Демо-новости из data.js
+  function demoNews(nicheId) {
     const items = [];
     DATA.NICHES.forEach((n) => {
       if (nicheId && nicheId !== n.id) return;

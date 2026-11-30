@@ -57,7 +57,8 @@ window.Screens = (function () {
           if (b) b.onclick = () => TG.openLink(n.url);
           const sv = body.querySelector('[data-save]');
           sv.onclick = async () => {
-            const saved = await Store.toggleSaved(n);
+            let saved;
+            try { saved = await Store.toggleSaved(n); } catch (e) { UI.toast(e.message); return; }
             TG.haptic[saved ? 'success' : 'tap']();
             sv.textContent = saveLabel();
             UI.toast(saved ? 'Сохранено — Новости → «Сохранённые»' : 'Убрано из сохранённых');
@@ -88,10 +89,45 @@ window.Screens = (function () {
     d.goalId = d.goalId || lastGoalId() || 'understand';
     if (!d.nicheId) { Router.go('niche', { mode: 'flow' }); return; }          // профиль ещё пуст — обычная анкета
     if (!contactsOk(d) || !Store.hasAccess()) { Router.go('confirm'); return; } // там видно, что исправить / купить
-    const rec = await Store.createReport(d);
-    TG.haptic.success();
-    Router.go('generating', { id: rec.id }, { base: [{ name: 'home' }] });
+    await startResearch(d);
   }
+
+  // Запустить исследование и открыть «Генерацию». Ошибки сервера: нет доступа → Пакеты,
+  // контакты не прошли проверку → Компания и контакты, остальное — сообщение. Возвращает true при успехе.
+  async function startResearch(draft) {
+    let rec;
+    try {
+      rec = await Store.createReport(draft);
+    } catch (e) {
+      TG.haptic.error();
+      UI.toast(e.message);
+      if (e.code === 'no_access') Router.go('payment', { returnTo: 'confirm' });
+      else if (e.code === 'bad_contacts') Router.go('company', { mode: 'edit' });
+      return false;
+    }
+    TG.haptic.success();
+    // Под экраном генерации в истории оставляем только главную
+    Router.go('generating', { id: rec.id }, { base: [{ name: 'home' }] });
+    return true;
+  }
+  // Еженедельная сводка в бот: вкл/выкл (только с сервером). Для включения бот должен иметь право писать
+  async function toggleDigest() {
+    const on = !Store.state.digest;
+    TG.haptic.tap();
+    if (on && !(await TG.requestWriteAccess())) { UI.toast('Разрешите боту писать вам — туда придёт сводка'); return false; }
+    try {
+      await Store.setDigest(on);
+    } catch (e) {
+      TG.haptic.error();
+      UI.toast(e.message);
+      return false;
+    }
+    TG.haptic.success();
+    UI.toast(!on ? 'Сводка выключена'
+      : Store.hasAccess() ? '📬 Сводка включена — по понедельникам в бот' : '📬 Сводка включена — придёт при активном полном доступе');
+    return true;
+  }
+
   // Подпись для кнопки «Исследовать мою нишу»: «🦷 Стоматология · 🎯 Найти клиентов»
   function myNicheLine() {
     const p = Store.state.profile;
@@ -137,12 +173,14 @@ window.Screens = (function () {
       disabled: !isValid(),
       onClick: async () => {
         if (!isValid()) return;
-        if (params.mode === 'profile') {
-          await Store.saveProfile(Store.state.editBuf);
-          UI.toast('Сохранено');
-        }
-        // Последний шаг анкеты (Компания) — сразу запоминаем пользователя, чтобы обращаться по имени
-        if (params.mode === 'edit' || nextScreen === 'confirm') await Store.saveProfile(Store.state.draft);
+        try {
+          if (params.mode === 'profile') {
+            await Store.saveProfile(Store.state.editBuf);
+            UI.toast('Сохранено');
+          }
+          // Последний шаг анкеты (Компания) — сразу запоминаем пользователя, чтобы обращаться по имени
+          if (params.mode === 'edit' || nextScreen === 'confirm') await Store.saveProfile(Store.state.draft);
+        } catch (e) { UI.toast(e.message); return; }
         if (editing) Router.back();
         else Router.go(nextScreen, { mode: 'flow' });
       }
@@ -194,5 +232,5 @@ window.Screens = (function () {
 
   function daysText(n) { return n + ' ' + UI.plural(n, 'день', 'дня', 'дней'); }
 
-  return { ctx, steps, tagChip, newsCard, openNews, contactsOk, quickResearch, lastGoalId, myNicheLine, hintBtn, showHint, innValid, formButton, startProfileEdit, aboutLine, fmt, accessUntilText, daysText, firstNameFromFio, displayName };
+  return { ctx, steps, tagChip, newsCard, openNews, contactsOk, quickResearch, startResearch, toggleDigest, lastGoalId, myNicheLine, hintBtn, showHint, innValid, formButton, startProfileEdit, aboutLine, fmt, accessUntilText, daysText, firstNameFromFio, displayName };
 })();

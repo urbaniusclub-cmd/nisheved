@@ -3,13 +3,13 @@
  *   «Полный доступ» на срок (CONFIG.PLANS) — все функции и исследования без ограничений внутри срока:
  *     1 день  — бесплатно за подписку на бота (системный запрос «Разрешить боту писать вам»), один раз
  *     на неделю / на месяц — оплата в Telegram Stars
- *   «Глубокий аудит» (CONFIG.AUDIT) — индивидуальная разработка, кнопка ведёт в чат с автором.
+ *   «Глубокий аудит» (CONFIG.AUDIT) — индивидуальная разработка:
+ *     с сервером — форма заявки (задача, сроки, бюджет), заявка приходит автору сообщением от бота;
+ *     без сервера — чат с автором с готовым текстом.
  *   Внизу — что входит в полный доступ.
  *
- * v1 (демо): оплата имитируется подтверждением, доступ продлевается сразу.
- * v2: сервер создаёт ссылку на счёт (Bot API createInvoiceLink, currency XTR),
- *     здесь вызываем Telegram.WebApp.openInvoice(link, status => …),
- *     а доступ продлевает сервер после successful_payment.
+ * Оплата пока имитируется (решение автора): подтверждение → доступ продлевается (с сервером — POST /api/access/pay).
+ * Настоящие Stars: сервер создаёт счёт (createInvoiceLink, XTR) → Telegram.WebApp.openInvoice → доступ после successful_payment (plan.md, раздел 4).
  */
 (function () {
   // Что входит в полный доступ
@@ -23,6 +23,61 @@
   ];
 
   const paidPlans = () => CONFIG.PLANS.filter((p) => !p.bonus);
+
+  /* ---------- Заявка на «Глубокий аудит» (с сервером) ----------
+   * Задача (обязательно, Validate.text от 10 букв), сроки (чипы), бюджет (необязательно).
+   * Контакты и профиль компании сервер берёт из анкеты. Заявка → автору в Telegram (POST /api/audit).
+   */
+  const DEADLINES = ['Срочно', '2 недели', 'Месяц', 'Не важно'];
+  function openAuditForm() {
+    const p = Store.state.profile;
+    const contact = [p.contactName, p.phone, p.company].filter(Boolean).join(' · ');
+    UI.sheet(
+      '<h2 class="sheet-title">🔬 ' + CONFIG.AUDIT.title + '</h2>' +
+      '<p class="sheet-text">' + CONFIG.AUDIT.text + '</p>' +
+      '<div class="block audit-task-block"><div class="label">Задача <span class="req">*</span></div>' +
+        '<textarea class="input textarea audit-task" rows="4" maxlength="2000" placeholder="Например: хотим открыть вторую клинику — нужна оценка района, конкурентов и финмодель"></textarea>' +
+        '<div class="field-err audit-err"></div></div>' +
+      '<div class="block"><div class="label">Сроки <span class="hint">· необязательно</span></div>' +
+        '<div class="chips audit-deadline">' + DEADLINES.map((d) => '<button class="chip tap" data-dl="' + d + '" type="button">' + d + '</button>').join('') + '</div></div>' +
+      '<div class="block"><div class="label">Бюджет <span class="hint">· необязательно</span></div>' +
+        '<input class="input audit-budget" maxlength="100" placeholder="Например: до 50 000 ₽"></div>' +
+      '<div class="hint">' + (contact ? 'Контакты для связи: ' + UI.esc(contact) : 'Автор ответит вам в Telegram') + '</div>' +
+      '<button class="btn btn-primary btn-block tap audit-send" type="button">Отправить заявку</button>',
+      {
+        onMount(body) {
+          let deadline = '';
+          const task = body.querySelector('.audit-task');
+          const err = body.querySelector('.audit-err');
+          const sendBtn = body.querySelector('.audit-send');
+          body.querySelector('.audit-deadline').onclick = (e) => {
+            const c = e.target.closest('[data-dl]');
+            if (!c) return;
+            TG.haptic.select();
+            deadline = deadline === c.dataset.dl ? '' : c.dataset.dl;
+            body.querySelectorAll('[data-dl]').forEach((x) => x.classList.toggle('selected', x.dataset.dl === deadline));
+          };
+          const blk = body.querySelector('.audit-task-block');
+          task.oninput = () => { err.textContent = ''; blk.classList.remove('has-err'); };
+          sendBtn.onclick = async () => {
+            const msg = Validate.text(task.value, 10);
+            if (msg) { err.textContent = msg; blk.classList.add('has-err'); TG.haptic.error(); return; }
+            sendBtn.disabled = true;
+            try {
+              await API.post('/audit', { task: task.value.trim(), deadline, budget: body.querySelector('.audit-budget').value.trim() });
+              TG.haptic.success();
+              UI.closeSheet();
+              UI.toast('✅ Заявка отправлена — автор свяжется с вами');
+            } catch (e) {
+              TG.haptic.error();
+              UI.toast(e.message);
+              sendBtn.disabled = false;
+            }
+          };
+        }
+      }
+    );
+  }
 
   Router.register('payment', {
     render() {
@@ -67,7 +122,7 @@
           '<div class="tier-head"><span class="tier-name">🔬 ' + CONFIG.AUDIT.title + '</span><span class="tier-badge tier-badge-dark">Индивидуально</span></div>' +
           '<div class="audit-text">' + CONFIG.AUDIT.text + '</div>' +
           '<div class="hint">⏱ ' + CONFIG.AUDIT.terms + '</div>' +
-          '<button class="btn btn-secondary btn-block tap" data-act="audit" type="button">Обсудить с автором</button>' +
+          '<button class="btn btn-secondary btn-block tap" data-act="audit" type="button">' + (Store.state.server ? 'Оставить заявку' : 'Обсудить с автором') + '</button>' +
         '</div>' +
 
         '<div class="section-title">Что входит в полный доступ</div>' +
@@ -77,7 +132,7 @@
           '<span class="row-main"><span class="row-title wrap">' + b.title + '</span><span class="row-sub wrap">' + b.text + '</span></span></div>'
         ).join('') +
         '</div>' +
-        '<div class="demo-note">Демо: настоящая оплата Stars подключится вместе с сервером</div>' +
+        '<div class="demo-note">Демо-оплата: звёзды не списываются, доступ включается сразу</div>' +
       '</div>';
     },
 
@@ -93,10 +148,12 @@
           paying = true;
           const ok = await TG.confirm('Демо-оплата: полный доступ на ' + Screens.daysText(plan.days) + ' за ⭐ ' + Screens.fmt(plan.price) + '?');
           if (ok) {
-            await Store.addDays(plan.days);
-            TG.haptic.success();
-            UI.toast('✅ Полный доступ активен ' + Screens.accessUntilText());
-            Router.back();   // вернёт на «Подтверждение» (returnTo) или в Профиль/Главную
+            try {
+              await Store.buyPlan(plan.id);
+              TG.haptic.success();
+              UI.toast('✅ Полный доступ активен ' + Screens.accessUntilText());
+              Router.back();   // вернёт на «Подтверждение» (returnTo) или в Профиль/Главную
+            } catch (e) { TG.haptic.error(); UI.toast(e.message); }
           }
           paying = false;
         }
@@ -107,16 +164,19 @@
           TG.haptic.tap();
           const allowed = await TG.requestWriteAccess();
           if (!allowed) { UI.toast('Без подписки бесплатный день недоступен'); return; }
-          if (await Store.claimBonus()) {
-            TG.haptic.success();
-            UI.toast('🎁 Полный доступ на 1 день активен');
-          }
+          try {
+            if (await Store.claimBonus()) {
+              TG.haptic.success();
+              UI.toast('🎁 Полный доступ на 1 день активен');
+            }
+          } catch (err) { TG.haptic.error(); UI.toast(err.message); return; }
           if (params.returnTo === 'confirm') Router.back();   // сразу можно запускать исследование
           else Router.refresh();
           return;
         }
         if (e.target.closest('[data-act=audit]')) {
           TG.haptic.tap();
+          if (Store.state.server) { openAuditForm(); return; }
           const p = Store.state.profile;
           const niche = p.nicheId ? Report.nicheTitle(p) : '';
           const text = 'Здравствуйте! Хочу обсудить глубокий аудит' + (niche ? ' ниши «' + niche + '»' : '') + '.';

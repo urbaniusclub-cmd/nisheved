@@ -29,6 +29,12 @@
       ).join('');
     }
 
+    // Еженедельная сводка по нише в бот (с сервером, пока не включена)
+    if (Store.state.server && !Store.state.digest) {
+      html += '<button class="card digest-card tap" data-act="digest" type="button"><span class="row-emoji">🔔</span>' +
+        '<span class="row-main"><span class="row-title">Следить за нишей</span><span class="row-sub">Сводка новостей и что сделать — в бот по понедельникам</span></span>' +
+        '<span class="row-icon">' + UI.icon('chevron', 20) + '</span></button>';
+    }
     html += '<button class="btn btn-secondary btn-block tap" data-tab-go="market" type="button">📊 Рынок и SWOT-анализ</button>';
     html += '<button class="btn btn-secondary btn-block tap" data-tab-go="plan" type="button">✅ Перейти к плану действий</button>';
     html += downloadBtn();
@@ -62,14 +68,16 @@
   }
 
   /* ---------- Скачать: полная версия открывается в браузере (print.html), там — «Сохранить в PDF» ----------
-   * Параметры отчёта (не содержимое) кодируются в адрес после #, отчёт собирается заново на странице печати.
+   * Отчёт с сервера: print.html#t=<секретный токен> — страница сама загрузит его (GET /api/public/report/<токен>).
+   * Демо: параметры отчёта (не содержимое) кодируются в адрес после #, отчёт собирается заново на странице печати.
    */
   function download(rec) {
+    const base = location.href.split('#')[0].split('?')[0].replace(/index\.html$/, '');
+    if (rec.content && rec.shareToken) { TG.openLink(base + 'print.html#t=' + rec.shareToken); return; }
     const data = { v: 1 };
     ['nicheId', 'sub', 'customNiche', 'role', 'clients', 'size', 'geo', 'city', 'competitors', 'product', 'company', 'inn', 'contactName', 'goalId', 'createdAt', 'done']
       .forEach((k) => { if (rec[k] != null && rec[k] !== '') data[k] = rec[k]; });
     const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(data)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-    const base = location.href.split('#')[0].split('?')[0].replace(/index\.html$/, '');
     TG.openLink(base + 'print.html#' + b64);
   }
 
@@ -80,6 +88,10 @@
       ['Все'].concat(tags).map((t) => '<button class="chip tap' + ((filter || 'Все') === t ? ' selected' : '') + '" data-filter="' + t + '" type="button">' + t + '</button>').join('') +
       '</div>';
     const list = r.news.filter((n) => !filter || filter === 'Все' || n.tag === filter);
+    if (!r.news.length) {
+      return '<div class="empty card"><div class="empty-art">📰</div><div class="empty-title">Свежих новостей с проверенными источниками не нашлось</div>' +
+        '<div class="hint">Нажмите 🔄 вверху отчёта, чтобы поискать ещё раз</div></div>';
+    }
     return chips + list.map((n) =>
       '<button class="news card tap" data-news="' + n.id + '" type="button">' +
         '<span class="news-top">' + tagChip(n.tag) + '<span class="hint">' + UI.dateRel(n.date) + '</span></span>' +
@@ -149,7 +161,7 @@
             '<button class="icon-btn tap" data-act="share" type="button" aria-label="Поделиться">' + UI.icon('share') + '</button>' +
           '</span>' +
         '</div>' +
-        '<div class="demo-note">Демо-отчёт: новости — примеры для показа интерфейса</div>' +
+        (r.real ? '' : '<div class="demo-note">Демо-отчёт: новости — примеры для показа интерфейса</div>') +
         '<div class="segmented" role="tablist">' +
           tabs.map((t) => '<button class="seg tap' + (tab === t[0] ? ' on' : '') + '" data-tab="' + t[0] + '" type="button" role="tab">' + t[1] + '</button>').join('') +
         '</div>' +
@@ -193,6 +205,8 @@
         // «Обновить» — та же ниша и цель, свежие данные, без анкеты
         if (e.target.closest('[data-act=refresh]')) { TG.haptic.tap(); Screens.quickResearch(rec); return; }
         if (e.target.closest('[data-act=download]')) { TG.haptic.tap(); download(rec); return; }
+        const dg = e.target.closest('[data-act=digest]');
+        if (dg) { Screens.toggleDigest().then((ok) => { if (ok) dg.remove(); }); return; }
 
         const f = e.target.closest('[data-filter]');
         if (f) { TG.haptic.select(); filter = f.dataset.filter; renderTab(false); return; }
