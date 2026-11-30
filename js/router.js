@@ -12,6 +12,9 @@
  *   Router.go('report', p, { base: [{name:'home'}] }) — вперёд, а под ним в истории только home
  *   Router.replace('report', params)           — заменить текущий экран
  *   Router.back()                              — назад (slide влево); закрывает шторку, если открыта
+ *   Router.tab('news')                         — переключить вкладку нижней панели (fade, история сбрасывается)
+ *
+ * Экран с { tab: true } — корень вкладки: на нём видна нижняя панель (js/tabbar.js).
  *
  * В DOM живёт только текущий экран. При возврате назад предыдущий экран
  * рисуется заново (с актуальными данными) и восстанавливает прокрутку.
@@ -42,6 +45,7 @@ window.Router = (function () {
     el.innerHTML = scr.render(entry.params || {});
     if (dir === 'forward') el.classList.add('enter-right');
     if (dir === 'back') el.classList.add('enter-left');
+    if (dir === 'fade') el.classList.add('enter-fade');
     root.appendChild(el);
     entry.el = el;
     if (entry.scroll) el.scrollTop = entry.scroll;
@@ -49,12 +53,14 @@ window.Router = (function () {
 
     // Кнопка «Назад» — везде, кроме первого экрана в истории
     if (stack.length > 1) TG.backButton.show(back); else TG.backButton.hide();
+    // Нижняя панель — только на корневых экранах вкладок
+    if (window.Tabbar) Tabbar.sync(entry.name, !!scr.tab && stack.length === 1);
 
     if (oldEl) {
       busy = true;
       void el.offsetWidth;  // принудительный reflow, чтобы анимация стартовала
-      el.classList.remove('enter-right', 'enter-left');
-      oldEl.classList.add(dir === 'back' ? 'leave-right' : 'leave-left');
+      el.classList.remove('enter-right', 'enter-left', 'enter-fade');
+      oldEl.classList.add(dir === 'back' ? 'leave-right' : dir === 'fade' ? 'leave-fade' : 'leave-left');
       setTimeout(() => { oldEl.remove(); busy = false; }, DURATION + 20);
     }
   }
@@ -75,7 +81,17 @@ window.Router = (function () {
     if (o.base) { stack.length = 0; o.base.forEach((b) => stack.push({ name: b.name, params: b.params || {} })); }
     const entry = { name, params: params || {} };
     stack.push(entry);
-    show(entry, oldEl ? 'forward' : 'none', oldEl);
+    show(entry, oldEl ? (o.fade ? 'fade' : 'forward') : 'none', oldEl);
+  }
+
+  // Переключить вкладку нижней панели: история сбрасывается до этого экрана
+  function tab(name, params) {
+    const cur = current();
+    if (cur && cur.name === name && stack.length === 1) {
+      if (cur.el) cur.el.scrollTo({ top: 0, behavior: 'smooth' });   // повторный тап — наверх
+      return;
+    }
+    go(name, params || {}, { base: [], fade: true });
   }
 
   function replace(name, params) {
@@ -106,5 +122,5 @@ window.Router = (function () {
     if (oldEl) oldEl.remove();
   }
 
-  return { register, setRoot, go, replace, back, refresh, current };
+  return { register, setRoot, go, replace, back, refresh, current, tab };
 })();

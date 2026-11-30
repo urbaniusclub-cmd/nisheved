@@ -9,6 +9,8 @@
  *   bonus     — '1', если бонус за подписку на бота уже получен
  *   onboarded — '1', если экран приветствия уже показан
  *   referrer  — id пригласившего пользователя (из ссылки ref_<id>)
+ *   saved     — список ключей сохранённых новостей, JSON-массив (новые первыми)
+ *   sv_<key>  — одна сохранённая новость целиком, JSON
  *
  * Содержимое отчёта (новости, выводы, план) НЕ хранится — оно собирается
  * из параметров в report.js. Так каждая запись укладывается в лимит 4096 символов.
@@ -27,6 +29,8 @@ window.Store = (function () {
     bonusClaimed: false,   // бонус за подписку на бота уже получен
     onboarded: false,      // экран приветствия уже показан
     referrer: '',          // кто пригласил (id из ссылки ref_<id>)
+    savedKeys: [],         // сохранённые новости (ключи), новые первыми
+    saved: {},             // ключ → новость
     loaded: false
   };
 
@@ -45,7 +49,7 @@ window.Store = (function () {
 
   /* ---------- Загрузка при старте ---------- */
   async function load() {
-    const base = await S.getMany(['profile', 'access', 'reports', 'bonus', 'referrer', 'onboarded']);
+    const base = await S.getMany(['profile', 'access', 'reports', 'bonus', 'referrer', 'onboarded', 'saved']);
     state.profile = parse(base.profile, {});
     state.onboarded = base.onboarded === '1';
     state.bonusClaimed = base.bonus === '1';
@@ -57,6 +61,14 @@ window.Store = (function () {
       const r = parse(recs['r_' + id], null);
       if (r) state.reports[id] = r;
       return !!r;
+    });
+    // Сохранённые новости
+    state.savedKeys = parse(base.saved, []);
+    const sv = await S.getMany(state.savedKeys.map((k) => 'sv_' + k));
+    state.savedKeys = state.savedKeys.filter((k) => {
+      const n = parse(sv['sv_' + k], null);
+      if (n) state.saved[k] = n;
+      return !!n;
     });
     state.loaded = true;
   }
@@ -142,12 +154,59 @@ window.Store = (function () {
     await S.set('r_' + id, JSON.stringify(r));
   }
 
-  /* ---------- Сброс (кнопка в Профиле) ---------- */
-  async function resetAll() {
-    await S.remove(['profile', 'access', 'balance', 'reports', 'bonus', 'onboarded'].concat(state.reportIds.map((id) => 'r_' + id)));
-    state.profile = {}; state.reportIds = []; state.reports = {}; state.draft = emptyDraft();
-    state.bonusClaimed = false; state.onboarded = false; state.accessUntil = 0;
+  // Удалить отчёт (история)
+  async function deleteReport(id) {
+    if (!state.reports[id]) return;
+    delete state.reports[id];
+    state.reportIds = state.reportIds.filter((x) => x !== id);
+    await S.remove(['r_' + id]);
+    await S.set('reports', JSON.stringify(state.reportIds));
   }
 
-  return { state, load, startDraft, saveProfile, hasAccess, addDays, setOnboarded, claimBonus, setReferrer, createReport, getReport, listReports, isReady, toggleStep, resetAll };
+  /* ---------- Сохранённые новости (🔖) ---------- */
+  const SAVED_MAX = 100;   // лимит, чтобы не упереться в 1024 ключа CloudStorage
+  // Ключ новости: id + заголовок (у универсального шаблона id повторяются для разных ниш)
+  function newsKey(n) {
+    let h = 0;
+    const str = (n.id || '') + '|' + (n.title || '');
+    for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0;
+    return (h >>> 0).toString(36);
+  }
+  function isSaved(n) { return !!state.saved[newsKey(n)]; }
+  function listSaved() { return state.savedKeys.map((k) => state.saved[k]).filter(Boolean); }
+  // Переключить «сохранено»; возвращает новое состояние
+  async function toggleSaved(n) {
+    const k = newsKey(n);
+    if (state.saved[k]) {
+      delete state.saved[k];
+      state.savedKeys = state.savedKeys.filter((x) => x !== k);
+      await S.remove(['sv_' + k]);
+      await S.set('saved', JSON.stringify(state.savedKeys));
+      return false;
+    }
+    const snap = {};
+    ['id', 'tag', 'title', 'summary', 'forYou', 'todo', 'source', 'url', 'nicheTitle', 'nicheEmoji'].forEach((f) => { if (n[f] != null) snap[f] = n[f]; });
+    snap.date = new Date(n.date).getTime();
+    snap.savedAt = Date.now();
+    state.saved[k] = snap;
+    state.savedKeys.unshift(k);
+    if (state.savedKeys.length > SAVED_MAX) {
+      const old = state.savedKeys.pop();
+      delete state.saved[old];
+      await S.remove(['sv_' + old]);
+    }
+    await S.set('sv_' + k, JSON.stringify(snap));
+    await S.set('saved', JSON.stringify(state.savedKeys));
+    return true;
+  }
+
+  /* ---------- Сброс (кнопка в Профиле) ---------- */
+  async function resetAll() {
+    await S.remove(['profile', 'access', 'balance', 'reports', 'bonus', 'onboarded', 'saved']
+      .concat(state.reportIds.map((id) => 'r_' + id), state.savedKeys.map((k) => 'sv_' + k)));
+    state.profile = {}; state.reportIds = []; state.reports = {}; state.draft = emptyDraft();
+    state.bonusClaimed = false; state.onboarded = false; state.accessUntil = 0; state.savedKeys = []; state.saved = {};
+  }
+
+  return { state, load, startDraft, saveProfile, hasAccess, addDays, setOnboarded, claimBonus, setReferrer, createReport, deleteReport, isSaved, listSaved, toggleSaved, getReport, listReports, isReady, toggleStep, resetAll };
 })();

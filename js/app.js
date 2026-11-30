@@ -76,10 +76,16 @@
     }
 
     // Кнопка «Настройки» в меню Telegram ведёт в Профиль
-    TG.settingsButton(() => {
-      const cur = Router.current();
-      if (!cur || cur.name !== 'profile') Router.go('profile');
-    });
+    TG.settingsButton(() => Router.tab('profile'));
+
+    // Подсказки «?» (Screens.hintBtn) — один обработчик на всё приложение
+    document.addEventListener('click', (e) => {
+      const h = e.target.closest('[data-hint]');
+      if (!h) return;
+      e.stopPropagation();
+      TG.haptic.tap();
+      Screens.showHint(h.dataset.hint);
+    }, true);
 
     watchPending();
     setTimeout(hideSplash, 400);   // короткая заставка, чтобы не мигало

@@ -55,6 +55,7 @@ function openReferral() {
 }
 
 Router.register('profile', {
+  tab: true,
   render() {
     const u = TG.user();
     const p = Store.state.profile;
@@ -89,6 +90,10 @@ Router.register('profile', {
       '<button class="row tap ' + (cls || '') + '" data-act="' + act + '" type="button"><span class="row-ic">' + UI.icon(ic) + '</span>' +
       '<span class="row-main"><span class="row-title">' + text + '</span></span><span class="row-icon">' + UI.icon('chevron', 20) + '</span></button>';
 
+    // Открытые задачи по всем готовым отчётам (для счётчика)
+    const openTasks = Store.listReports().filter((r) => Store.isReady(r))
+      .reduce((n, r) => n + Report.build(r).stepsTotal - r.done.length, 0);
+
     return '<div class="page">' +
       '<div class="profile-top">' + UI.avatar(Object.assign({}, u, { first_name: Screens.displayName() }), 84) +
         '<div class="profile-name">' + UI.esc(p.contactName || [u.first_name, u.last_name].filter(Boolean).join(' ')) + '</div>' +
@@ -98,6 +103,20 @@ Router.register('profile', {
         '<div><div class="hint">Полный доступ</div><div class="balance-n">' +
           (Store.hasAccess() ? '✅ Активен ' + Screens.accessUntilText() : 'Не активен') + '</div></div>' +
         '<button class="btn btn-primary btn-small tap" data-act="buy" type="button">' + (Store.hasAccess() ? 'Продлить' : 'Выбрать') + '</button>' +
+      '</div>' +
+      // Задачи, сохранённое, помощь
+      '<div class="list card">' +
+        '<button class="row tap" data-act="tasks" type="button"><span class="row-emoji">✅</span>' +
+          '<span class="row-main"><span class="row-title">Мои задачи</span><span class="row-sub">Шаги планов из всех отчётов</span></span>' +
+          (openTasks ? '<span class="count-badge">' + openTasks + '</span>' : '') +
+          '<span class="row-icon">' + UI.icon('chevron', 20) + '</span></button>' +
+        '<button class="row tap" data-act="saved" type="button"><span class="row-emoji">🔖</span>' +
+          '<span class="row-main"><span class="row-title">Сохранённые новости</span></span>' +
+          (Store.state.savedKeys.length ? '<span class="count-badge">' + Store.state.savedKeys.length + '</span>' : '') +
+          '<span class="row-icon">' + UI.icon('chevron', 20) + '</span></button>' +
+        '<button class="row tap" data-act="help" type="button"><span class="row-emoji">❓</span>' +
+          '<span class="row-main"><span class="row-title">Помощь</span><span class="row-sub">Ответы на частые вопросы</span></span>' +
+          '<span class="row-icon">' + UI.icon('chevron', 20) + '</span></button>' +
       '</div>' +
       '<div class="section-title">Мой бизнес</div>' + business +
       '<div class="list card">' +
@@ -123,6 +142,9 @@ Router.register('profile', {
       switch (a.dataset.act) {
         case 'fill': Screens.startProfileEdit(); Router.go('niche', { mode: 'profile' }); break;
         case 'buy': Router.go('payment'); break;
+        case 'tasks': Router.go('tasks'); break;
+        case 'help': Router.go('help'); break;
+        case 'saved': Router.tab('news', { filter: 'saved' }); break;
         case 'support': TG.openTelegramLink(CONFIG.SUPPORT_LINK); break;
         case 'refer': openReferral(); break;
         case 'privacy':

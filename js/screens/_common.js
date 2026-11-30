@@ -26,8 +26,20 @@ window.Screens = (function () {
   const TAG_CLASS = { 'Закон': 'law', 'Рынок': 'market', 'Спрос': 'demand', 'Конкуренты': 'comp', 'Технологии': 'tech' };
   function tagChip(t) { return '<span class="tag tag-' + (TAG_CLASS[t] || 'market') + '">' + t + '</span>'; }
 
-  // Шторка с подробностями новости (Отчёт и Главная). n — объект новости с полем date.
-  function openNews(n) {
+  // Карточка новости в ленте (Главная, Новости). i — индекс в списке для data-news
+  function newsCard(n, i) {
+    return '<button class="news card tap" data-news="' + i + '" type="button">' +
+      '<span class="news-top"><span class="news-niche">' + (n.nicheEmoji || '') + ' ' + UI.esc(n.nicheTitle || '') + '</span>' +
+        '<span class="hint">' + (Store.isSaved(n) ? '🔖 ' : '') + UI.dateRel(n.date) + '</span></span>' +
+      '<span class="news-title">' + UI.esc(n.title) + '</span>' +
+      '<span class="news-meta">' + tagChip(n.tag) + '<span class="news-src">' + UI.esc(n.source) + '</span></span>' +
+    '</button>';
+  }
+
+  // Шторка с подробностями новости (Отчёт, Главная, Новости). n — объект новости с полем date.
+  // onSavedChange — вызывается после «Сохранить / Убрать из сохранённых» (чтобы перерисовать список)
+  function openNews(n, onSavedChange) {
+    const saveLabel = () => Store.isSaved(n) ? '🔖 Сохранено · убрать' : '🔖 Сохранить';
     UI.sheet(
       '<div class="news-top">' + tagChip(n.tag) + '<span class="hint">' + UI.dateShort(n.date) + '</span></div>' +
       (n.nicheTitle ? '<div class="hint">' + n.nicheEmoji + ' ' + UI.esc(n.nicheTitle) + '</div>' : '') +
@@ -36,10 +48,75 @@ window.Screens = (function () {
       '<p class="sheet-text">' + UI.esc(n.summary) + '</p>' +
       '<div class="box box-accent"><div class="box-title">💡 Что это значит для бизнеса</div>' + UI.esc(n.forYou) + '</div>' +
       '<div class="box"><div class="box-title">👉 Что сделать</div>' + n.todo.map((t) => '<div class="todo">• ' + UI.esc(t) + '</div>').join('') + '</div>' +
+      '<button class="btn btn-primary btn-block tap" data-save type="button">' + saveLabel() + '</button>' +
       (n.url ? '<button class="btn btn-secondary btn-block tap" data-src type="button">' + UI.icon('link', 20) + ' Открыть источник</button>' : '') +
       '<div class="hint center small-gap">Демо-пример новости для показа интерфейса</div>',
-      { onMount(body) { const b = body.querySelector('[data-src]'); if (b) b.onclick = () => TG.openLink(n.url); } }
+      {
+        onMount(body) {
+          const b = body.querySelector('[data-src]');
+          if (b) b.onclick = () => TG.openLink(n.url);
+          const sv = body.querySelector('[data-save]');
+          sv.onclick = async () => {
+            const saved = await Store.toggleSaved(n);
+            TG.haptic[saved ? 'success' : 'tap']();
+            sv.textContent = saveLabel();
+            UI.toast(saved ? 'Сохранено — Новости → «Сохранённые»' : 'Убрано из сохранённых');
+            if (onSavedChange) onSavedChange(saved);
+          };
+        }
+      }
     );
+  }
+
+  /* ---------- Быстрое исследование без анкеты ----------
+   * «Исследовать мою нишу», «Обновить» в отчёте, «Повторить» в истории.
+   * src — отчёт-образец (ниша и цель берутся из него), иначе — профиль и цель последнего отчёта.
+   * Если чего-то не хватает (ниша, контакты, доступ) — ведём туда, где это исправить.
+   */
+  function contactsOk(c) {
+    const planning = c.role === 'Планирую бизнес';
+    return !Validate.fio(c.contactName) && !Validate.phone(c.phone) &&
+      (planning && !c.inn && !c.company ? true : !Validate.inn(c.inn) && !Validate.company(c.company, c.inn));
+  }
+  function lastGoalId() {
+    const r = Store.listReports()[0];
+    return r ? r.goalId : '';
+  }
+  async function quickResearch(src) {
+    const d = Store.startDraft();
+    if (src) ['nicheId', 'sub', 'customNiche', 'goalId'].forEach((k) => { d[k] = src[k]; });
+    d.goalId = d.goalId || lastGoalId() || 'understand';
+    if (!d.nicheId) { Router.go('niche', { mode: 'flow' }); return; }          // профиль ещё пуст — обычная анкета
+    if (!contactsOk(d) || !Store.hasAccess()) { Router.go('confirm'); return; } // там видно, что исправить / купить
+    const rec = await Store.createReport(d);
+    TG.haptic.success();
+    Router.go('generating', { id: rec.id }, { base: [{ name: 'home' }] });
+  }
+  // Подпись для кнопки «Исследовать мою нишу»: «🦷 Стоматология · 🎯 Найти клиентов»
+  function myNicheLine() {
+    const p = Store.state.profile;
+    if (!p.nicheId) return '';
+    const g = DATA.goal(lastGoalId() || 'understand');
+    return Report.nicheEmoji(p) + ' ' + Report.nicheTitle(p) + ' · ' + g.emoji + ' ' + g.title;
+  }
+
+  /* ---------- Подсказки «?» ----------
+   * <button class="qmark" data-hint="swot">?</button> в любом месте → шторка с объяснением (обработчик в app.js)
+   */
+  const HINTS = {
+    swot: ['SWOT-анализ', 'Четыре стороны вашей ситуации: сильные стороны (что у вас получается), слабые (что мешает), возможности (что даёт рынок) и угрозы (что может навредить). Помогает понять, на чём строить стратегию и что закрыть в первую очередь.'],
+    metrics: ['Показатели ниши', 'Быстрая оценка рынка: растёт ли спрос, насколько высокая конкуренция, сложно ли войти и какая обычно маржинальность. Зелёный — благоприятно, жёлтый — нейтрально, красный — сложно.'],
+    kpi: ['Что отслеживать', 'Метрики под вашу цель. Записывайте их раз в неделю или месяц — так видно, работают ли шаги из плана.'],
+    trends: ['Тренды и возможности', 'Тренды — что меняется в нише прямо сейчас. Возможности — как на этих изменениях заработать или сэкономить.'],
+    inn: ['Зачем ИНН', 'По ИНН мы подбираем данные именно для вашей компании и проверяем, что она действует. ИНН — 10 цифр у организации и 12 у ИП. Он есть в выписке ЕГРЮЛ/ЕГРИП и в любом счёте вашей компании.']
+  };
+  function hintBtn(key) { return '<button class="qmark tap" data-hint="' + key + '" type="button" aria-label="Что это?">?</button>'; }
+  function showHint(key) {
+    const h = HINTS[key];
+    if (!h) return;
+    UI.sheet('<h2 class="sheet-title">' + h[0] + '</h2><p class="sheet-text">' + h[1] + '</p>' +
+      '<button class="btn btn-secondary btn-block tap" data-close type="button">Понятно</button>',
+      { onMount(body) { body.querySelector('[data-close]').onclick = () => UI.closeSheet(); } });
   }
 
   // Проверка ИНН по контрольным числам: 10 цифр — организация, 12 — ИП/физлицо
@@ -117,5 +194,5 @@ window.Screens = (function () {
 
   function daysText(n) { return n + ' ' + UI.plural(n, 'день', 'дня', 'дней'); }
 
-  return { ctx, steps, tagChip, openNews, innValid, formButton, startProfileEdit, aboutLine, fmt, accessUntilText, daysText, firstNameFromFio, displayName };
+  return { ctx, steps, tagChip, newsCard, openNews, contactsOk, quickResearch, lastGoalId, myNicheLine, hintBtn, showHint, innValid, formButton, startProfileEdit, aboutLine, fmt, accessUntilText, daysText, firstNameFromFio, displayName };
 })();

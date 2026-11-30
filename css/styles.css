@@ -608,3 +608,77 @@ body.has-fb-main .page { padding-bottom: calc(96px + var(--safe-bottom)); }
 
 /* Иконка в круге генерации — крупный цветной значок */
 .gen-core .ico { width: 34px; height: 34px; }
+
+/* ========== 8. Навигация и удобство ========== */
+
+/* Нижняя панель (js/tabbar.js) */
+.tabbar {
+  position: fixed; z-index: 35; left: 0; right: 0; bottom: 0; max-width: 480px; margin: 0 auto;
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  padding: 6px 4px calc(6px + var(--safe-bottom));
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  border-top: .5px solid var(--sep);
+  transform: translateY(110%); transition: transform var(--dur) var(--ease);
+}
+.tabbar.show { transform: none; }
+.tab { min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--hint); border-radius: 10px; }
+.tab-ic { width: 26px; height: 26px; display: flex; }
+.tab-ic svg { width: 100%; height: 100%; }
+.tab-label { font-size: 11px; font-weight: 600; line-height: 1.1; }
+.tab.on { color: var(--accent); }
+.tab:active { transform: scale(.94); }
+body.has-tabbar .page { padding-bottom: calc(92px + var(--safe-bottom)); }
+body.has-tabbar .fab { bottom: calc(84px + var(--safe-bottom)); }
+body.has-tabbar .toast { bottom: calc(84px + var(--safe-bottom)); }
+/* В браузере своя MainButton — панель над ней */
+body.has-fb-main .tabbar { bottom: 68px; padding-bottom: 6px; }
+body.has-fb-main.has-tabbar .page { padding-bottom: calc(168px + var(--safe-bottom)); }
+body.has-fb-main.has-tabbar .fab, body.has-fb-main.has-tabbar .toast { bottom: calc(152px + var(--safe-bottom)); }
+
+/* Переход между вкладками — плавное появление */
+.enter-fade { opacity: 0; }
+.leave-fade { opacity: 0; }
+
+/* «Исследовать мою нишу» */
+.quick { width: 100%; min-height: 64px; padding: 12px 14px; display: flex; align-items: center; gap: 12px; border: 1.5px solid var(--accent-soft); }
+.quick .row-title { color: var(--accent); font-weight: 700; }
+
+/* Заголовок секции со ссылкой справа */
+.section-head { display: flex; align-items: center; justify-content: space-between; margin: 10px 0 -6px; }
+.section-head .section-title { margin: 0 4px; }
+
+/* Отчёт: кнопки в шапке */
+.rep-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.rep-actions .icon-btn svg { width: 22px; height: 22px; }
+
+/* История: «Повторить» и свайп-удаление */
+.swipe { position: relative; overflow: hidden; }
+.swipe + .swipe { border-top: 1px solid var(--sep); }
+.swipe-row { position: relative; z-index: 1; background: var(--card); transition: transform 220ms var(--ease); cursor: pointer; }
+.swipe .row + .row::before, .swipe-row::before { display: none; }
+.swipe-del { position: absolute; top: 0; right: 0; bottom: 0; width: 96px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: var(--danger); color: #fff; font-size: 13px; font-weight: 600; }
+.repeat-btn { flex-shrink: 0; min-height: 44px; min-width: 44px; padding: 0 10px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 700; }
+.repeat-btn svg { width: 20px; height: 20px; }
+
+/* Счётчик в строке профиля */
+.count-badge { min-width: 24px; height: 24px; padding: 0 8px; border-radius: 12px; background: var(--accent); color: #fff; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+
+/* Подсказка «?» */
+.qmark {
+  display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-left: 4px;
+  border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 800; vertical-align: 1px;
+  text-transform: none; position: relative;
+}
+.qmark::after { content: ""; position: absolute; inset: -11px; }   /* зона нажатия 44px */
+
+/* Мои задачи: переключатель на 2 */
+.segmented.seg2 { grid-template-columns: 1fr 1fr; position: static; }
+
+/* Помощь: вопросы-раскрывашки */
+.faq-item + .faq-item { border-top: 1px solid var(--sep); }
+.faq-q { width: 100%; min-height: 56px; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 600; text-align: left; }
+.faq-chev { color: var(--hint); display: flex; transition: transform var(--dur) var(--ease); }
+.faq-item.open .faq-chev { transform: rotate(90deg); }
+.faq-a { max-height: 0; overflow: hidden; padding: 0 16px; color: var(--hint); font-size: 15px; line-height: 1.45; transition: max-height var(--dur) var(--ease), padding var(--dur); }
+.faq-item.open .faq-a { max-height: 320px; padding: 0 16px 14px; }

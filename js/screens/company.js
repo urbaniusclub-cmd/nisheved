@@ -62,7 +62,7 @@
         '<h1 class="title">Компания и контакты</h1>' +
         '<div class="hint">Поля со <span class="req">*</span> обязательны. Данные проверяются — укажите настоящие.</div>' +
 
-        field('inn', 'ИНН', !planning,
+        field('inn', 'ИНН ' + Screens.hintBtn('inn'), !planning,
           '<input class="input inn-input" inputmode="numeric" maxlength="12" placeholder="10 или 12 цифр" value="' + UI.esc(c.inn || '') + '">' +
           '<div class="company-card card" hidden></div>',
           '10 цифр — организация, 12 — ИП') +

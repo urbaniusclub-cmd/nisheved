@@ -87,6 +87,7 @@ window.Icons = (function () {
     smile: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14a4 4 0 007 0M9 9.5v.1M15 9.5v.1"/>',
     question: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 015 .5c0 1.5-2.5 2-2.5 3.5M12 17v.1"/>',
     wifi: '<path d="M2 9a15 15 0 0120 0M5 12.5a10 10 0 0114 0M8.5 16a5 5 0 017 0M12 19.5v.1"/>',
+    bookmark: '<path d="M6 3h12v18l-6-4.5L6 21z"/>',
     handshake: '<path d="M2 11l4-4 4 1.5L13 7l4 1 5 3"/><path d="M6 13l3.5 3.5a1.5 1.5 0 002 0l1-1 1 1a1.5 1.5 0 002 0L18 14"/><path d="M2 11l4 2M22 11l-4 3"/>'
   };
 
@@ -109,7 +110,7 @@ window.Icons = (function () {
     '♾': ['infinity', C.indigo], '⏱': ['timer', C.gray], '⏳': ['timer', C.orange], '🌐': ['globe', C.teal],
     '💪': ['trophy', C.green], '🩹': ['minus', C.orange], '🤝': ['handshake', C.green], '👋': ['smile', C.yellow],
     '🤷': ['question', C.gray], '📡': ['wifi', C.gray], '🎉': ['sparkles', C.pink], '📱': ['phone', C.green],
-    '💸': ['money', C.green],
+    '💸': ['money', C.green], '🔖': ['bookmark', C.orange], '❓': ['question', C.blue], '🔄': ['repeat', C.blue],
     // Иконки выводов и рынка (data.js)
     '📍': ['pin', C.red], '💳': ['card', C.indigo], '🖥': ['monitor', C.blue], '📦': ['box', C.brown],
     '🏷': ['tag', C.orange], '☕': ['cup', C.brown], '📲': ['phone', C.blue], '🏡': ['home', C.green],

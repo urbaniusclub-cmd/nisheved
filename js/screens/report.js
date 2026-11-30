@@ -4,6 +4,7 @@
  *   Рынок   — показатели ниши, тренды, возможности, SWOT, метрики (полный доступ)
  *   Новости — лента с фильтром по тегам; тап → шторка с подробностями
  *   План    — чек-лист «неделя / месяц / квартал», галочки сохраняются
+ * В шапке: 🔄 «Обновить» (та же ниша и цель, свежие данные — Screens.quickResearch) и «Поделиться».
  * Содержимое собирает report.js (Report.build). MainButton — «Новое исследование».
  */
 (function () {
@@ -45,18 +46,18 @@
     const list = (items, icon) => '<div class="card risks">' + items.map((x) => '<div class="risk">' + icon + ' <span>' + UI.esc(x) + '</span></div>').join('') + '</div>';
     const swotCell = (cls, title, items) => '<div class="swot-cell ' + cls + '"><div class="swot-title">' + title + '</div>' +
       items.map((x) => '<div class="swot-item">• ' + UI.esc(x) + '</div>').join('') + '</div>';
-    return '<div class="section-title">Показатели ниши</div>' +
+    return '<div class="section-title">Показатели ниши ' + Screens.hintBtn('metrics') + '</div>' +
       '<div class="metrics">' + r.market.m.map((m) =>
         '<div class="metric card"><span class="hint">' + m.label + '</span><span class="metric-v tone-' + m.tone + '">' + TONE[m.tone] + ' ' + UI.esc(m.value) + '</span></div>'
       ).join('') + '</div>' +
-      '<div class="section-title">Тренды</div>' + list(r.market.trends, '📈') +
+      '<div class="section-title">Тренды ' + Screens.hintBtn('trends') + '</div>' + list(r.market.trends, '📈') +
       '<div class="section-title">Возможности</div>' + list(r.market.opps, '🚀') +
-      '<div class="section-title">SWOT-анализ</div>' +
+      '<div class="section-title">SWOT-анализ ' + Screens.hintBtn('swot') + '</div>' +
       '<div class="swot">' +
         swotCell('sw-s', '💪 Сильные стороны', r.swot.s) + swotCell('sw-w', '🩹 Слабые стороны', r.swot.w) +
         swotCell('sw-o', '🚀 Возможности', r.swot.o) + swotCell('sw-t', '⚠️ Угрозы', r.swot.t) +
       '</div>' +
-      '<div class="section-title">Что отслеживать</div>' + list(r.kpis, '🎯') +
+      '<div class="section-title">Что отслеживать ' + Screens.hintBtn('kpi') + '</div>' + list(r.kpis, '🎯') +
       downloadBtn();
   }
 
@@ -143,7 +144,10 @@
           '<span class="hint">' + r.goal.emoji + ' ' + r.goal.title + ' · ' + UI.dateShort(rec.createdAt) + '</span>' +
           (r.basedOn ? '<span class="hint">' + UI.esc(r.basedOn) + '</span>' : '') +   // для «своей ниши»
           '</span>' +
-          '<button class="icon-btn tap" data-act="share" type="button" aria-label="Поделиться">' + UI.icon('share') + '</button>' +
+          '<span class="rep-actions">' +
+            '<button class="icon-btn tap" data-act="refresh" type="button" aria-label="Обновить исследование">' + Icons.svg('repeat') + '</button>' +
+            '<button class="icon-btn tap" data-act="share" type="button" aria-label="Поделиться">' + UI.icon('share') + '</button>' +
+          '</span>' +
         '</div>' +
         '<div class="demo-note">Демо-отчёт: новости — примеры для показа интерфейса</div>' +
         '<div class="segmented" role="tablist">' +
@@ -186,6 +190,8 @@
         const go = e.target.closest('[data-tab-go]');
         if (go) { TG.haptic.tap(); setTab(go.dataset.tabGo); return; }
         if (e.target.closest('[data-act=share]')) { TG.haptic.tap(); share(rec); return; }
+        // «Обновить» — та же ниша и цель, свежие данные, без анкеты
+        if (e.target.closest('[data-act=refresh]')) { TG.haptic.tap(); Screens.quickResearch(rec); return; }
         if (e.target.closest('[data-act=download]')) { TG.haptic.tap(); download(rec); return; }
 
         const f = e.target.closest('[data-filter]');

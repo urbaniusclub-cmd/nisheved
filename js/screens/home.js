@@ -1,68 +1,50 @@
 /*
- * screens/home.js — экран «Главная».
- * Приветствие, герой-карточка с двумя кнопками: баланс (→ payment) и «Мои исследования» (→ history),
- * лента «Последние новости» по всем нишам с фильтром (тап → шторка).
- * MainButton «Получить исследование» → Ниша.
+ * screens/home.js — вкладка «Главная» (нижняя панель).
+ * Приветствие, герой-карточка с кнопками: доступ (→ payment) и «Мои исследования» (→ вкладка «Исследования»),
+ * «Исследовать мою нишу» — исследование без анкеты по сохранённому профилю (Screens.quickResearch),
+ * превью «Последние новости» (3 штуки) и «Все новости» → вкладка «Новости».
+ * MainButton «Получить исследование» → Ниша (полная анкета).
  */
 (function () {
-  // Демо-лимиты ленты: «Все» — топ-10 самых свежих, отдельная сфера — максимум 5
-  const LIMIT_ALL = 10;
-  const LIMIT_SPHERE = 5;
-
-  function feedItems(filter) {
-    return Report.latestNews(filter || '').slice(0, filter ? LIMIT_SPHERE : LIMIT_ALL);
-  }
-
-  function newsHtml(params) {
-    const list = feedItems(params.filter);
-    return list.map((n, i) =>
-      '<button class="news card tap" data-news="' + i + '" type="button">' +
-        '<span class="news-top"><span class="news-niche">' + n.nicheEmoji + ' ' + UI.esc(n.nicheTitle) + '</span><span class="hint">' + UI.dateRel(n.date) + '</span></span>' +
-        '<span class="news-title">' + UI.esc(n.title) + '</span>' +
-        '<span class="news-meta">' + Screens.tagChip(n.tag) + '<span class="news-src">' + UI.esc(n.source) + '</span></span>' +
-      '</button>'
-    ).join('') +
-    '<div class="hint center">' + (params.filter ? 'Топ-' + LIMIT_SPHERE + ' новостей сферы' : 'Топ-' + LIMIT_ALL + ' новостей по всем сферам') +
-      ' · полная сводка — в исследовании</div>';
-  }
+  const PREVIEW = 3;   // сколько новостей показывать на Главной
 
   Router.register('home', {
-    render(params) {
+    tab: true,
+    render() {
       const u = TG.user();
       const s = Store.state;
       const reports = Store.listReports();
       const pending = reports.filter((r) => !Store.isReady(r)).length;
 
-      // Две кнопки в герой-карточке: баланс (→ Оплата) и «Мои исследования» (→ История)
       // Кнопка доступа: активный полный доступ → подарок → купить
       let balanceText;
       const access = Store.hasAccess();
       if (access) balanceText = '✅ Доступ ' + Screens.accessUntilText();
       else if (!s.bonusClaimed) balanceText = '🎁 1 день бесплатно';   // подарок за подписку на бота
       else balanceText = '⭐ Получить доступ';
-      const highlight = !access;
       const heroActions = '<div class="hero-actions">' +
-        '<button class="hero-btn tap' + (highlight ? ' hero-btn-warn' : '') + '" data-act="buy" type="button">' + balanceText + '</button>' +
+        '<button class="hero-btn tap' + (!access ? ' hero-btn-warn' : '') + '" data-act="buy" type="button">' + balanceText + '</button>' +
         '<button class="hero-btn tap" data-act="history" type="button">🗂 Мои исследования' +
           (reports.length ? ' <span class="hero-count">' + reports.length + '</span>' : '') +
           (pending ? ' <i class="spinner spinner-white"></i>' : '') +
         '</button>' +
       '</div>';
 
-      // Фильтр ленты: Все, Весь бизнес, затем ниши (ниша пользователя — первой)
-      const my = s.profile.nicheId ? Report.effectiveNiche(s.profile) : '';   // своя ниша → распознанная сфера
-      const niches = DATA.NICHES.slice().sort((a, b) => (b.id === my) - (a.id === my));
-      const f = params.filter || '';
-      const chips = '<div class="chips chips-scroll">' +
-        '<button class="chip tap' + (!f ? ' selected' : '') + '" data-filter="" type="button">Все</button>' +
-        '<button class="chip tap' + (f === 'all-business' ? ' selected' : '') + '" data-filter="all-business" type="button">🌐 Весь бизнес</button>' +
-        niches.map((n) => '<button class="chip tap' + (f === n.id ? ' selected' : '') + '" data-filter="' + n.id + '" type="button">' + n.emoji + ' ' + n.title + '</button>').join('') +
-        '</div>';
+      // «Исследовать мою нишу» — если профиль уже заполнен
+      const myLine = Screens.myNicheLine();
+      const quick = myLine
+        ? '<button class="quick card tap" data-act="quick" type="button">' +
+            '<span class="row-emoji">🔎</span>' +
+            '<span class="row-main"><span class="row-title">Исследовать мою нишу</span><span class="row-sub">' + UI.esc(myLine) + '</span></span>' +
+            '<span class="row-icon">' + UI.icon('chevron', 20) + '</span>' +
+          '</button>'
+        : '';
+
+      const news = Report.latestNews('').slice(0, PREVIEW);
 
       return '<div class="page">' +
         '<header class="home-top">' + UI.avatar(Object.assign({}, u, { first_name: Screens.displayName() }), 44) +
           '<div class="home-hello"><div class="hint">Привет,</div><div class="home-name">' + UI.esc(Screens.displayName()) + '</div></div>' +
-          '<button class="icon-btn tap" data-act="profile" type="button" aria-label="Профиль">' + UI.icon('user') + '</button>' +
         '</header>' +
         (TG.inTelegram ? '' : '<div class="demo-note">Открыто в браузере — демо-режим</div>') +
         '<div class="hero">' +
@@ -78,41 +60,35 @@
           '<div class="hero-sub">📰 Новости · 📊 Выводы · ✅ План</div>' +
           heroActions +
         '</div>' +
+        quick +
 
-        // Лента новостей
-        '<div class="section-title">Последние новости</div>' + chips +
-        '<div class="home-news">' + newsHtml(params) + '</div>' +
+        // Превью новостей
+        '<div class="section-head"><span class="section-title">Последние новости</span>' +
+          '<button class="link-btn tap" data-act="all-news" type="button">Все новости →</button></div>' +
+        '<div class="home-news">' + news.map((n, i) => Screens.newsCard(n, i)).join('') + '</div>' +
+        '<button class="btn btn-secondary btn-block tap" data-act="all-news" type="button">📰 Все новости</button>' +
       '</div>';
     },
 
-    mount(el, params) {
+    mount(el) {
       TG.mainButton.show({
         text: 'Получить исследование',
         onClick: () => { Store.startDraft(); Router.go('niche', { mode: 'flow' }); }
       });
-
-      UI.hscroll(el);                    // стрелка «→ / ←» у фильтра ниш
-      const offFab = UI.scrollFab(el);   // стрелка «↓ / ↑» у ленты новостей
-      const feed = el.querySelector('.home-news');
-      const rerenderFeed = () => { feed.innerHTML = newsHtml(params); feed.classList.remove('fade-in'); void feed.offsetWidth; feed.classList.add('fade-in'); };
+      const offFab = UI.scrollFab(el);
 
       el.addEventListener('click', (e) => {
         const n = e.target.closest('[data-news]');
-        if (n) { Screens.openNews(feedItems(params.filter)[+n.dataset.news]); return; }
-        const f = e.target.closest('[data-filter]');
-        if (f) {
-          TG.haptic.select();
-          params.filter = f.dataset.filter;   // запоминаем в истории — при возврате фильтр сохранится
-          el.querySelectorAll('[data-filter]').forEach((x) => x.classList.toggle('selected', x === f));
-          rerenderFeed();
-          return;
-        }
+        if (n) { Screens.openNews(Report.latestNews('').slice(0, PREVIEW)[+n.dataset.news], () => Router.refresh()); return; }
         const act = e.target.closest('[data-act]');
         if (!act) return;
         TG.haptic.tap();
-        if (act.dataset.act === 'profile') Router.go('profile');
-        if (act.dataset.act === 'buy') Router.go('payment');
-        if (act.dataset.act === 'history') Router.go('history');
+        switch (act.dataset.act) {
+          case 'buy': Router.go('payment'); break;
+          case 'history': Router.tab('history'); break;
+          case 'all-news': Router.tab('news'); break;
+          case 'quick': Screens.quickResearch(); break;
+        }
       });
 
       // Пока есть готовящиеся отчёты — обновляем счётчик, когда они будут готовы
